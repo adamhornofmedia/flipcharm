@@ -43,14 +43,26 @@ class ClipPlayer(ctx: Context) : GLSurfaceView(ctx), GLSurfaceView.Renderer {
         renderMode = RENDERMODE_WHEN_DIRTY
     }
 
-    /** Show the clip for [kind], falling back to idle. */
+    private var oneShot = false
+
+    /** Loop the clip for [kind] (falling back to idle); waits for a one-shot clip to finish. */
     fun show(kind: String) {
         want = kind
+        if (oneShot) return
         val next = clips[kind] ?: clips["idle"] ?: return stop()
         if (next != file) play(next)
     }
 
-    private fun play(next: String) {
+    /** Play [kind] once (waking, milestone…), then go back to the looping clip. */
+    fun once(kind: String) {
+        val next = clips[kind] ?: return
+        if (surface == null) return
+        oneShot = true
+        play(next, loop = false)
+    }
+
+    private fun play(next: String, loop: Boolean = true) {
+        if (loop) oneShot = false
         val s = surface ?: run { file = ""; return }
         stop()
         file = next
@@ -59,7 +71,8 @@ class ClipPlayer(ctx: Context) : GLSurfaceView(ctx), GLSurfaceView.Renderer {
                 setDataSource(next)
                 setSurface(s)
                 setVolume(0f, 0f)
-                isLooping = true
+                isLooping = loop
+                if (!loop) setOnCompletionListener { main.post { oneShot = false; file = ""; show(want) } }
                 setOnVideoSizeChangedListener { _, w, h -> videoW = w; videoH = h }
                 setOnErrorListener { _, what, extra -> Log.w("MuseCharm", "clip error $what/$extra"); true }
                 prepare()
@@ -122,6 +135,7 @@ class ClipPlayer(ctx: Context) : GLSurfaceView(ctx), GLSurfaceView.Renderer {
         QUAD.position(0)
         GLES20.glVertexAttribPointer(pos, 2, GLES20.GL_FLOAT, false, 0, QUAD)
         GLES20.glUniform2f(GLES20.glGetUniformLocation(program, "uScale"), sx, sy)
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uFade"), 0.10f)
         GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(program, "uTex"), 1, false, texMatrix, 0)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, texId)
@@ -148,8 +162,10 @@ class ClipPlayer(ctx: Context) : GLSurfaceView(ctx), GLSurfaceView.Renderer {
             uniform vec2 uScale;
             uniform mat4 uTex;
             varying vec2 vUv;
+            varying vec2 vPos;
             void main() {
                 vec2 uv = aPos * 0.5 + 0.5;
+                vPos = uv;
                 vUv = (uTex * vec4(uv, 0.0, 1.0)).xy;
                 gl_Position = vec4(aPos * uScale, 0.0, 1.0);
             }"""
@@ -159,13 +175,18 @@ class ClipPlayer(ctx: Context) : GLSurfaceView(ctx), GLSurfaceView.Renderer {
             #extension GL_OES_EGL_image_external : require
             precision mediump float;
             uniform samplerExternalOES sTex;
+            uniform float uFade;
             varying vec2 vUv;
+            varying vec2 vPos;
             void main() {
                 vec3 c = texture2D(sTex, vUv).rgb;
+                // Fade into black near the frame's edges, so the clip has no hard border.
+                float edge = smoothstep(0.0, uFade, vPos.x) * smoothstep(0.0, uFade, 1.0 - vPos.x)
+                           * smoothstep(0.0, uFade * 2.2, vPos.y) * smoothstep(0.0, uFade * 0.5, 1.0 - vPos.y);
                 float lo = min(c.r, min(c.g, c.b));
                 float hi = max(c.r, max(c.g, c.b));
                 float white = smoothstep(0.86, 0.95, lo) * (1.0 - smoothstep(0.04, 0.10, hi - lo));
-                gl_FragColor = vec4(c * (1.0 - white), 1.0);
+                gl_FragColor = vec4(c * (1.0 - white) * edge, 1.0);
             }"""
     }
 }

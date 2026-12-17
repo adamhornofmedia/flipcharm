@@ -11,9 +11,12 @@ se změní na **gadget Muse**, který běží nonstop.
 
 ## Co umí
 
-- **Animovaný avatar tvého Muse.** Stáhne si jeho obrázek i videoklipy
-  (v klidu, při přemýšlení) a bílé pozadí za běhu odstraní. Bez spárování
-  ukazuje vestavěný talisman.
+- **Animovaný avatar tvého Muse.** Stáhne si jeho obrázek i všech sedm klipů
+  (klid, připojování, probuzení, přemýšlení, tvoření, čekání, oslava), pouští ten,
+  který se hodí, a bílé pozadí za běhu odstraní. Bez spárování ukazuje
+  vestavěný talisman.
+- **Vlastní konverzace:** co říkáš Flipu, jde do odděleného chatu Muse, ne do
+  hlavního. V ⚙ se dá přepnout nebo začít novou konverzaci.
 - **Mluvení:** podržíš avatara, mluvíš, pustíš. Odpověď se ukáže jako text a
   telefon ji přečte (Google TTS, nejlepší offline hlas v jazyce telefonu).
 - **Kamera:** dvakrát ťukni a vnější displej je hledáček hlavních kamer.

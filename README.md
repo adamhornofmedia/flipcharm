@@ -13,9 +13,12 @@ English, or in Czech on a Czech phone.
 
 ## Features
 
-- **Your Muse's animated avatar.** The app downloads its picture and video clips
-  (idle, thinking) and removes the white background on the fly. Before pairing it
-  shows a built-in charm.
+- **Your Muse's animated avatar.** The app downloads its picture and all seven video
+  clips (idle, connecting, waking, working, making something, waiting, milestone),
+  plays the one that fits the moment and removes the white background on the fly.
+  Before pairing it shows a built-in charm.
+- **Its own conversation:** what you say to the Flip goes to a separate Muse chat
+  (a side chat), not your main one. ⚙ switches it or starts a new conversation.
 - **Talk:** hold the avatar, speak, let go. The reply shows up as text and the
   phone reads it aloud (Google TTS, best offline voice for the phone's language).
 - **Camera:** double-tap and the cover screen becomes the viewfinder of the main

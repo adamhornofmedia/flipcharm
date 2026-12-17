@@ -351,7 +351,8 @@ async def sync_avatar(session) -> str:
     return f"updated ({len(data)} bytes)"
 
 
-CLIP_KINDS = ("idle", "working", "waking", "milestone_level_up")
+CLIP_KINDS = ("idle", "connecting", "waking", "working", "making_something",
+              "waiting_for_subagents", "milestone_level_up")
 CLIP_MAX_BYTES = 8 * 1024 * 1024
 
 
@@ -574,15 +575,74 @@ async def _muse_speech(session, ids: list[str]) -> str:
     return path
 
 
+# -- The Flip's own conversation ----------------------------------------------
+#
+# A side chat (``session_id``) keeps what is said to the charm apart from the main
+# Muse chat. A new id starts one; "own" is on by default and "new_chat" starts afresh.
+
+def _chat_file() -> str:
+    return os.path.join(_files_dir(), "side_chat.json")
+
+
+def _chat_settings() -> dict:
+    try:
+        with open(_chat_file(), encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict):
+            return data
+    except (OSError, ValueError):
+        pass
+    return {}
+
+
+def _save_chat_settings(data: dict) -> None:
+    with open(_chat_file() + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(data, f)
+    os.replace(_chat_file() + ".tmp", _chat_file())
+
+
+def chat_session() -> str:
+    """The side chat id to send to, or "" for the main chat."""
+    data = _chat_settings()
+    if data.get("own", True) is False:
+        return ""
+    sid = data.get("id")
+    if not isinstance(sid, str) or not sid:
+        import uuid
+        sid = str(uuid.uuid4())
+        data.update(own=True, id=sid)
+        _save_chat_settings(data)
+    return sid
+
+
+def own_chat() -> bool:
+    return _chat_settings().get("own", True) is not False
+
+
+def set_own_chat(on: bool) -> None:
+    data = _chat_settings()
+    data["own"] = bool(on)
+    _save_chat_settings(data)
+
+
+def new_chat() -> None:
+    """Start a fresh side chat on the next message."""
+    data = _chat_settings()
+    data.pop("id", None)
+    data["own"] = True
+    _save_chat_settings(data)
+
+
 def _ask(make_send, muse_voice: bool = False) -> str:
     _capture_reply_ids()
+    sid = chat_session() or None
 
     async def go():
         session = _service._routable() if _service is not None else None
         if session is None:
             return {"ok": False, "error": "offline"}
         _last_reply_ids.clear()
-        result = await _service._send_and_wait(session, lambda: make_send(session), None, ASK_WAIT_S)
+        result = await _service._send_and_wait(session, lambda: make_send(session, sid), sid, ASK_WAIT_S)
         if muse_voice and result.get("ok") and result.get("reply"):
             result["audio"] = await _muse_speech(session, list(_last_reply_ids))
         return result
@@ -593,12 +653,12 @@ def ask_voice(wav: bytes, muse_voice: bool = False) -> str:
     """Send a WAV voice note; JSON with ``reply`` (text), ``audio`` (MP3 path, Muse's voice) or ``error``."""
     data = bytes(wav)
     modality = "voice" if muse_voice else None
-    return _ask(lambda s: s.send_voice(data, device="mcu-wearable", output_modality=modality), muse_voice)
+    return _ask(lambda s, sid: s.send_voice(data, sid, device="mcu-wearable", output_modality=modality), muse_voice)
 
 
 def ask_text(text: str, muse_voice: bool = False) -> str:
     modality = "voice" if muse_voice else "text"
-    return _ask(lambda s: s.send_chat(text, device="mcu-wearable", output_modality=modality), muse_voice)
+    return _ask(lambda s, sid: s.send_chat(text, sid, device="mcu-wearable", output_modality=modality), muse_voice)
 
 
 PHOTO_PROMPT = {
@@ -626,7 +686,7 @@ def ask_image(jpeg: bytes, wav=None, muse_voice: bool = False, lang: str = "en")
         prompt += " Reply in the language of the question." if voice else ""
     text = prompt if voice else f"{prompt} {DEFAULT_PHOTO_QUESTION[lang]}"
 
-    def send(session):
+    def send(session, sid):
         items = [{"type": "text", "text": text},
                  {"type": "image", "mime_type": "image/jpeg", "filename": "flip_cover.jpg",
                   "data_base64": base64.b64encode(picture).decode("ascii")}]
@@ -635,6 +695,8 @@ def ask_image(jpeg: bytes, wav=None, muse_voice: bool = False, lang: str = "en")
                           "data_base64": base64.b64encode(voice).decode("ascii")})
         body = {"message": text, "device_id": session._device.node_id, "items": items,
                 "device": "mcu-wearable", "output_modality": "voice" if muse_voice else "text"}
+        if sid:
+            body["session_id"] = sid
         return session._post_chat(body)
 
     return _ask(send, muse_voice)

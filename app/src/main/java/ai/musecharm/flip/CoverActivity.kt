@@ -42,7 +42,11 @@ class CoverActivity : androidx.activity.ComponentActivity() {
     private lateinit var emoji: TextView
     private lateinit var reply: TextView
     private lateinit var hint: TextView
-    private lateinit var menu: LinearLayout
+    private lateinit var menu: View
+    private lateinit var bars: LevelBars
+    private lateinit var stage: FrameLayout
+    private var thinkingSince = 0L
+    private var lastCheer = -1
     private lateinit var replyBox: View
     private lateinit var camera: CameraMode
     private lateinit var cameraLayer: FrameLayout
@@ -134,7 +138,10 @@ class CoverActivity : androidx.activity.ComponentActivity() {
             setTextColor(0xFFF2ECE6.toInt()); textSize = 19f; gravity = Gravity.CENTER
             typeface = Typeface.create("sans-serif", Typeface.NORMAL)
             setLineSpacing(0f, 1.15f)
-            setPadding(dp(20f), dp(4f), dp(20f), dp(16f))
+            setPadding(dp(18f), dp(12f), dp(18f), dp(14f))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFF17140F.toInt()); cornerRadius = dp(18f).toFloat()
+            }
         }
         hint = TextView(this).apply {
             text = getString(R.string.hold_and_talk); setTextColor(0xFF6E6862.toInt()); textSize = 14f; gravity = Gravity.CENTER
@@ -142,6 +149,7 @@ class CoverActivity : androidx.activity.ComponentActivity() {
         }
         val scroll = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
+            setPadding(dp(14f), dp(6f), dp(14f), 0)
             addView(LinearLayout(this@CoverActivity).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(emoji); addView(reply)
@@ -150,9 +158,12 @@ class CoverActivity : androidx.activity.ComponentActivity() {
         column.addView(status, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         // The Muse's animated avatar sits exactly over the drawn charm; touches still go to the charm.
         clip = ClipPlayer(this).apply { visibility = View.GONE; isClickable = false; isFocusable = false }
-        val stage = FrameLayout(this).apply {
+        bars = LevelBars(this).apply { visibility = View.GONE }
+        stage = FrameLayout(this).apply {
             addView(charm, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             addView(clip, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            addView(bars, FrameLayout.LayoutParams(dp(84f), dp(34f), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+                .apply { bottomMargin = dp(2f) })
         }
         column.addView(stage, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.15f))
         replyBox = scroll
@@ -168,7 +179,11 @@ class CoverActivity : androidx.activity.ComponentActivity() {
         root.addView(gear, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END))
 
-        menu = buildMenu()
+        menu = ScrollView(this).apply {
+            setBackgroundColor(0xF5000000.toInt()); visibility = View.GONE; isClickable = true
+            isVerticalScrollBarEnabled = false
+            addView(buildMenu())
+        }
         // Camera: the cover screen is the main cameras' viewfinder.
         val preview = androidx.camera.view.PreviewView(this).apply {
             scaleType = androidx.camera.view.PreviewView.ScaleType.FILL_CENTER
@@ -201,19 +216,37 @@ class CoverActivity : androidx.activity.ComponentActivity() {
     private fun buildMenu(): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER
-        setBackgroundColor(0xF2000000.toInt())
-        visibility = View.GONE
-        setPadding(dp(28f), dp(20f), dp(28f), dp(20f))
-        isClickable = true
+        setPadding(dp(26f), dp(14f), dp(26f), dp(40f))
 
+        addView(TextView(this@CoverActivity).apply {
+            text = getString(R.string.settings); textSize = 15f; setTextColor(0xFF9C948C.toInt())
+            gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(8f))
+        })
         fun button(label: String, onClick: (Button) -> Unit) = Button(this@CoverActivity).apply {
-            text = label; isAllCaps = false; textSize = 16f
+            text = label; isAllCaps = false; textSize = 15f
+            setTextColor(0xFFF2ECE6.toInt()); stateListAnimator = null
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFF26221E.toInt()); cornerRadius = dp(14f).toFloat()
+            }
+            minHeight = dp(44f); minimumHeight = dp(44f)
             setOnClickListener { onClick(this) }
-        }.also { addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)) }
+        }.also { addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            .apply { topMargin = dp(5f); bottomMargin = dp(5f) }) }
 
         button(getString(R.string.menu_pair)) {
             toggleMenu(false)
             GadgetService.start(this@CoverActivity, GadgetService.ACTION_PAIR)
+        }
+        val ownChat = runCatching { CharmApp.bridge().callAttr("own_chat").toBoolean() }.getOrDefault(true)
+        button(if (ownChat) getString(R.string.own_chat_on) else getString(R.string.own_chat_off)) { b ->
+            val on = !runCatching { CharmApp.bridge().callAttr("own_chat").toBoolean() }.getOrDefault(true)
+            runCatching { CharmApp.bridge().callAttr("set_own_chat", on) }
+            b.text = if (on) getString(R.string.own_chat_on) else getString(R.string.own_chat_off)
+        }
+        button(getString(R.string.new_chat)) {
+            runCatching { CharmApp.bridge().callAttr("new_chat") }
+            toggleMenu(false)
+            CharmBus.update { it.copy(text = getString(R.string.new_chat_done), emoji = "") }
         }
         button(if (Prefs.voice(this@CoverActivity)) getString(R.string.voice_on) else getString(R.string.voice_off)) { b ->
             val on = !Prefs.voice(this@CoverActivity)
@@ -262,10 +295,46 @@ class CoverActivity : androidx.activity.ComponentActivity() {
 
     private var shownLocked = false
 
+    /** Which of the Muse's clips fits now. Long thinking moves on to its busier clips. */
+    private fun clipKind(s: CharmState, locked: Boolean): String {
+        if (locked) return "idle"
+        if (!CharmBus.online && s.mood != Mood.PAIRING) return "connecting"
+        if (s.mood == Mood.THINKING) {
+            val t = if (thinkingSince == 0L) 0L else System.currentTimeMillis() - thinkingSince
+            return when {
+                t > 25_000 -> "waiting_for_subagents"
+                t > 8_000 -> "making_something"
+                else -> "working"
+            }
+        }
+        return "idle"
+    }
+
+    /** "● Connected · Wally": the dot's colour says the state at a glance. */
+    private fun statusLine(text: String, s: CharmState, locked: Boolean): CharSequence {
+        if (locked) return text
+        val color = when {
+            s.mood == Mood.PAIRING -> 0xFF6FA8FF.toInt()
+            !CharmBus.online -> 0xFF8A817A.toInt()
+            s.mood == Mood.THINKING || s.mood == Mood.LISTENING -> 0xFFFFB347.toInt()
+            else -> 0xFF5CCB7F.toInt()
+        }
+        val sp = android.text.SpannableString("●  $text")
+        sp.setSpan(android.text.style.ForegroundColorSpan(color), 0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        return sp
+    }
+
     /** Watch the lock state; redraw when it changes (unlock by fingerprint, lock by timeout). */
     private val lockWatch = object : Runnable {
         override fun run() {
-            if (LockGuard.locked(this@CoverActivity) != shownLocked) render(CharmBus.state)
+            val nowLocked = LockGuard.locked(this@CoverActivity)
+            if (nowLocked != shownLocked) {
+                val unlocked = shownLocked && !nowLocked
+                render(CharmBus.state)
+                if (unlocked && clip.visibility == View.VISIBLE) clip.once("waking")
+            } else if (thinkingSince != 0L && clip.visibility == View.VISIBLE) {
+                clip.show(clipKind(CharmBus.state, nowLocked))
+            }
             main.postDelayed(this, 1_000)
         }
     }
@@ -283,12 +352,23 @@ class CoverActivity : androidx.activity.ComponentActivity() {
         clip.clips = if (Prefs.museAvatar(this)) s.clips else emptyMap()
         clip.visibility = if (animated) View.VISIBLE else View.GONE
         charm.alpha = if (animated) 0f else 1f
-        if (animated) clip.show(if (s.mood == Mood.THINKING) "working" else "idle")
+        if (s.mood == Mood.THINKING) { if (thinkingSince == 0L) thinkingSince = System.currentTimeMillis() } else thinkingSince = 0L
+        if (animated) {
+            clip.show(clipKind(s, locked))
+            if (lastCheer >= 0 && s.cheer != lastCheer) clip.once("milestone_level_up")
+        }
+        lastCheer = s.cheer
         // Locked: no replies on screen, they can be personal.
-        status.text = if (locked) getString(R.string.locked) else s.status
+        status.text = statusLine(if (locked) getString(R.string.locked) else s.status, s, locked)
         reply.text = if (locked) "" else s.text
         // Nothing to read: let the avatar have the whole screen.
-        replyBox.visibility = if (locked || (s.text.isEmpty() && s.emoji.isEmpty())) View.GONE else View.VISIBLE
+        val showReply = !(locked || (s.text.isEmpty() && s.emoji.isEmpty()))
+        replyBox.visibility = if (showReply) View.VISIBLE else View.GONE
+        // The avatar takes the room the reply doesn't need.
+        (stage.layoutParams as LinearLayout.LayoutParams).let { lp ->
+            val w = if (showReply) 0.95f else 1.6f
+            if (lp.weight != w) { lp.weight = w; stage.layoutParams = lp }
+        }
         emoji.text = s.emoji
         emoji.visibility = if (s.emoji.isEmpty()) View.GONE else View.VISIBLE
         hint.visibility = if (s.mood == Mood.IDLE && !recording && !locked) View.VISIBLE else View.INVISIBLE
@@ -425,7 +505,12 @@ class CoverActivity : androidx.activity.ComponentActivity() {
         recording = true
         charm.mood = Mood.LISTENING
         hint.visibility = View.INVISIBLE
-        recorder = VoiceRecorder { lvl -> charm.level = charm.level * 0.6f + lvl * 0.4f }.also { it.start() }
+        bars.visibility = View.VISIBLE; bars.level = 0f
+        if (clip.visibility == View.VISIBLE) clip.once("waking")
+        recorder = VoiceRecorder { lvl ->
+            charm.level = charm.level * 0.6f + lvl * 0.4f
+            bars.level = charm.level
+        }.also { it.start() }
     }
 
     private fun stopTalking(send: Boolean) {
@@ -433,6 +518,7 @@ class CoverActivity : androidx.activity.ComponentActivity() {
         val wav = recorder?.stop()
         recorder = null
         charm.level = 0f
+        bars.visibility = View.GONE
         if (!send || wav == null) {
             charm.mood = CharmBus.state.mood
             return

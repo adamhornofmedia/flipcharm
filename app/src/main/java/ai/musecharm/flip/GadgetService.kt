@@ -222,6 +222,7 @@ class GadgetService : Service() {
 
     /** Python: setup finished and the device tokens are saved. */
     fun onPaired() {
+        CharmBus.update { it.copy(cheer = it.cheer + 1) }
         main.postDelayed({ stopPairing(getString(R.string.paired_connecting)) }, 1500)
     }
 

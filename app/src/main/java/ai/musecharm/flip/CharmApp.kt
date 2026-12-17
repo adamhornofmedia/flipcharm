@@ -21,6 +21,8 @@ data class CharmState(
     val avatar: String = "",
     /** The avatar's animation clips: kind (idle, working, …) to MP4 file. */
     val clips: Map<String, String> = emptyMap(),
+    /** Bumped for a celebration (pairing done): the avatar plays its milestone clip once. */
+    val cheer: Int = 0,
 )
 
 /** Process-wide state with listeners on the main thread. */

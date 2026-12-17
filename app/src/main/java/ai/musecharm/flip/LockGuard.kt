@@ -33,8 +33,12 @@ object LockGuard {
         ctx.getSystemService(DevicePolicyManager::class.java)?.isAdminActive(admin(ctx)) == true
 
     /** Lock now (screen goes off; the service brings the locked charm back). */
-    fun lockNow(ctx: Context): Boolean {
+    /** When the charm itself locked the phone (idle), so the screen may come back on; the power key never does. */
+    @Volatile var selfLockAt = 0L
+
+    fun lockNow(ctx: Context, self: Boolean = false): Boolean {
         if (!secure(ctx) || locked(ctx) || !canLock(ctx)) return false
+        if (self) selfLockAt = System.currentTimeMillis()
         return runCatching { ctx.getSystemService(DevicePolicyManager::class.java).lockNow(); true }
             .onFailure { Log.w("MuseCharm", "lockNow: ${it.message}") }
             .getOrDefault(false)

@@ -240,7 +240,7 @@ class GadgetService : Service() {
             if (screenLock == null) {
                 @Suppress("DEPRECATION")
                 screenLock = getSystemService(PowerManager::class.java).newWakeLock(
-                    PowerManager.SCREEN_DIM_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "musecharm:screen"
+                    PowerManager.SCREEN_DIM_WAKE_LOCK, "musecharm:screen"
                 ).apply { setReferenceCounted(false); acquire() }
             }
         } else {
@@ -260,11 +260,21 @@ class GadgetService : Service() {
                     // The system locks only some seconds after the screen goes off, and the charm
                     // lights it again sooner: lock right away so the phone really is locked.
                     stopSpeaking(); LockGuard.lockNow(this@GadgetService); relock()
-                    // The wake lock is dropped by the system on power key; take it again shortly.
+                    // Turned off with the power key: stay off. The wake lock comes back on SCREEN_ON.
                     screenLock?.release(); screenLock = null
-                    main.removeCallbacks(backOn); main.postDelayed(backOn, SCREEN_BACK_MS)
+                    main.removeCallbacks(backOn)
+                    // Only the charm's own idle lock turns the screen back on (locked, for always-on).
+                    if (System.currentTimeMillis() - LockGuard.selfLockAt < 2_000) {
+                        LockGuard.selfLockAt = 0L
+                        main.postDelayed({
+                            @Suppress("DEPRECATION")
+                            getSystemService(PowerManager::class.java).newWakeLock(
+                                PowerManager.SCREEN_DIM_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "musecharm:back"
+                            ).acquire(1_000)
+                        }, 1_000)
+                    }
                 }
-                Intent.ACTION_SCREEN_ON -> main.postDelayed({ showCoverUi(-1); relock() }, 400)
+                Intent.ACTION_SCREEN_ON -> main.postDelayed({ applyAlwaysOn(); showCoverUi(-1); relock() }, 400)
                 Intent.ACTION_USER_PRESENT -> relock()
             }
         }

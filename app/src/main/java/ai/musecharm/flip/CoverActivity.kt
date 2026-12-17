@@ -436,7 +436,7 @@ class CoverActivity : androidx.activity.ComponentActivity() {
         override fun run() {
             val idle = System.currentTimeMillis() - lastTouch
             applyDim(if (idle > DIM_AFTER_MS && charm.mood in setOf(Mood.IDLE, Mood.OFFLINE)) 1f else 0f)
-            if (idle > LOCK_AFTER_MS && !recording && charm.mood in setOf(Mood.IDLE, Mood.OFFLINE)) LockGuard.lockNow(this@CoverActivity)
+            if (idle > LOCK_AFTER_MS && !recording && charm.mood in setOf(Mood.IDLE, Mood.OFFLINE)) LockGuard.lockNow(this@CoverActivity, self = true)
             main.postDelayed(this, 15_000)
         }
     }

@@ -25,14 +25,14 @@ class CharmWidget : AppWidgetProvider() {
             val ids = mgr.getAppWidgetIds(ComponentName(ctx, CharmWidget::class.java))
             if (ids.isEmpty()) return
             val status = when (s.mood) {
-                Mood.OFFLINE -> "Offline"
-                Mood.LISTENING -> "Poslouchám…"
-                Mood.THINKING -> "Přemýšlím…"
-                Mood.SPEAKING -> "Mluvím"
-                Mood.PAIRING -> "Párování"
-                Mood.IDLE -> s.status.ifBlank { "Připojeno" }
+                Mood.OFFLINE -> ctx.getString(R.string.offline)
+                Mood.LISTENING -> ctx.getString(R.string.listening)
+                Mood.THINKING -> ctx.getString(R.string.thinking)
+                Mood.SPEAKING -> ctx.getString(R.string.speaking)
+                Mood.PAIRING -> ctx.getString(R.string.pairing)
+                Mood.IDLE -> s.status.ifBlank { ctx.getString(R.string.connected) }
             }
-            val text = s.text.ifBlank { "Ťukni a zeptej se" }
+            val text = s.text.ifBlank { ctx.getString(R.string.tap_to_ask) }
             val key = "$status|$text|${s.avatar}"
             if (key == lastKey && !force) return
             lastKey = key

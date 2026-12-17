@@ -85,7 +85,7 @@ class CoverActivity : androidx.activity.ComponentActivity() {
         if (demo != null && (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             val mood = Mood.valueOf(demo.uppercase())
             main.postDelayed({
-                CharmBus.update { it.copy(mood = mood, status = "Připojeno · Muse", text = i.getStringExtra("text") ?: "",
+                CharmBus.update { it.copy(mood = mood, status = getString(R.string.connected_to, "Muse"), text = i.getStringExtra("text") ?: "",
                                           avatar = i.getStringExtra("avatar") ?: it.avatar) }
                 if (mood == Mood.LISTENING) { charm.mood = mood; charm.level = 0.7f }
             }, 300)
@@ -135,7 +135,7 @@ class CoverActivity : androidx.activity.ComponentActivity() {
             setPadding(dp(20f), dp(4f), dp(20f), dp(16f))
         }
         hint = TextView(this).apply {
-            text = "Drž a mluv"; setTextColor(0xFF6E6862.toInt()); textSize = 14f; gravity = Gravity.CENTER
+            text = getString(R.string.hold_and_talk); setTextColor(0xFF6E6862.toInt()); textSize = 14f; gravity = Gravity.CENTER
             setPadding(0, 0, 0, dp(14f))
         }
         val scroll = ScrollView(this).apply {
@@ -177,7 +177,7 @@ class CoverActivity : androidx.activity.ComponentActivity() {
             setBackgroundColor(Color.BLACK)
             addView(preview, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             addView(TextView(this@CoverActivity).apply {
-                text = "Podrž a zeptej se · ťukni = „Co to je?“ · 2× ťukni = zpět"
+                text = getString(R.string.camera_hint)
                 setTextColor(Color.WHITE); textSize = 13f; gravity = Gravity.CENTER
                 setBackgroundColor(0x99000000.toInt()); setPadding(dp(8f), dp(6f), dp(8f), dp(6f))
             }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
@@ -209,40 +209,40 @@ class CoverActivity : androidx.activity.ComponentActivity() {
             setOnClickListener { onClick(this) }
         }.also { addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)) }
 
-        button("Spárovat s Muse") {
+        button(getString(R.string.menu_pair)) {
             toggleMenu(false)
             GadgetService.start(this@CoverActivity, GadgetService.ACTION_PAIR)
         }
-        button(if (Prefs.voice(this@CoverActivity)) "Hlas: zapnutý" else "Hlas: vypnutý") { b ->
+        button(if (Prefs.voice(this@CoverActivity)) getString(R.string.voice_on) else getString(R.string.voice_off)) { b ->
             val on = !Prefs.voice(this@CoverActivity)
             Prefs.setVoice(this@CoverActivity, on)
-            b.text = if (on) "Hlas: zapnutý" else "Hlas: vypnutý"
+            b.text = if (on) getString(R.string.voice_on) else getString(R.string.voice_off)
         }
-        button(if (Prefs.alwaysOn(this@CoverActivity)) "Displej: stále zapnutý" else "Displej: může zhasnout") { b ->
+        button(if (Prefs.alwaysOn(this@CoverActivity)) getString(R.string.screen_always_on) else getString(R.string.screen_may_sleep)) { b ->
             val on = !Prefs.alwaysOn(this@CoverActivity)
             Prefs.setAlwaysOn(this@CoverActivity, on)
             GadgetService.instance?.applyAlwaysOn()
-            b.text = if (on) "Displej: stále zapnutý" else "Displej: může zhasnout"
+            b.text = if (on) getString(R.string.screen_always_on) else getString(R.string.screen_may_sleep)
         }
-        button(if (Prefs.museVoice(this@CoverActivity)) "Hlas: Muse (pokus)" else "Hlas: Google") { b ->
+        button(if (Prefs.museVoice(this@CoverActivity)) getString(R.string.voice_muse) else getString(R.string.voice_google)) { b ->
             val on = !Prefs.museVoice(this@CoverActivity)
             Prefs.setMuseVoice(this@CoverActivity, on)
-            b.text = if (on) "Hlas: Muse (pokus)" else "Hlas: Google"
+            b.text = if (on) getString(R.string.voice_muse) else getString(R.string.voice_google)
         }
-        button(if (Prefs.museAvatar(this@CoverActivity)) "Avatar: můj Muse" else "Avatar: talisman") { b ->
+        button(if (Prefs.museAvatar(this@CoverActivity)) getString(R.string.avatar_muse) else getString(R.string.avatar_charm)) { b ->
             val on = !Prefs.museAvatar(this@CoverActivity)
             Prefs.setMuseAvatar(this@CoverActivity, on)
-            b.text = if (on) "Avatar: můj Muse" else "Avatar: talisman"
+            b.text = if (on) getString(R.string.avatar_muse) else getString(R.string.avatar_charm)
             render(CharmBus.state)
         }
         val tokenField = EditText(this@CoverActivity).apply {
-            hint = "Token SDK (mgst_…)"; textSize = 14f
+            hint = getString(R.string.token_hint); textSize = 14f
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             setTextColor(Color.WHITE); setHintTextColor(0xFF6E6862.toInt())
         }
         addView(tokenField)
-        button("Uložit token") { saveToken(tokenField.text.toString()); tokenField.setText("") }
-        button("Zavřít") { toggleMenu(false) }
+        button(getString(R.string.save_token)) { saveToken(tokenField.text.toString()); tokenField.setText("") }
+        button(getString(R.string.close)) { toggleMenu(false) }
     }
 
     private fun toggleMenu(show: Boolean) {
@@ -254,7 +254,7 @@ class CoverActivity : androidx.activity.ComponentActivity() {
         asker.execute {
             val err = runCatching { CharmApp.bridge().callAttr("set_sdk_token", token).toString() }
                 .getOrElse { it.message ?: "chyba" }
-            CharmBus.update { it.copy(status = if (err.isEmpty()) "Token uložen ✓ · ⚙ → Spárovat" else err) }
+            CharmBus.update { it.copy(status = if (err.isEmpty()) getString(R.string.token_saved) else if (err == "bad_token") getString(R.string.token_bad) else err) }
         }
     }
 
@@ -339,7 +339,7 @@ class CoverActivity : androidx.activity.ComponentActivity() {
         buzz(20)
         cameraLayer.visibility = View.VISIBLE
         clip.visibility = View.GONE; clip.stop()
-        camera.start { why -> closeCamera(); CharmBus.update { it.copy(text = "Kamera: $why") } }
+        camera.start { why -> closeCamera(); CharmBus.update { it.copy(text = getString(R.string.camera_error, why)) } }
         main.removeCallbacks(cameraTimeout); main.postDelayed(cameraTimeout, CAMERA_IDLE_MS)
     }
 
@@ -377,8 +377,8 @@ class CoverActivity : androidx.activity.ComponentActivity() {
         buzz(15)
         camera.takePhoto { jpeg ->
             closeCamera()
-            if (jpeg == null) CharmBus.update { it.copy(text = "Fotka se nepovedla") }
-            else ask { voice -> CharmApp.bridge().callAttr("ask_image", jpeg, null, voice) }
+            if (jpeg == null) CharmBus.update { it.copy(text = getString(R.string.photo_failed)) }
+            else ask { voice -> CharmApp.bridge().callAttr("ask_image", jpeg, null, voice, java.util.Locale.getDefault().language) }
         }
     }
 
@@ -390,7 +390,7 @@ class CoverActivity : androidx.activity.ComponentActivity() {
 
     private fun startTalking() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            CharmBus.update { it.copy(status = "Chybí oprávnění k mikrofonu") }
+            CharmBus.update { it.copy(status = getString(R.string.no_mic)) }
             return
         }
         GadgetService.instance?.stopSpeaking()
@@ -412,7 +412,7 @@ class CoverActivity : androidx.activity.ComponentActivity() {
         }
         buzz(15)
         if (!CharmBus.online) {
-            CharmBus.update { it.copy(text = "Nejsem připojený k Muse. Zkouším to znovu…", emoji = "") }
+            CharmBus.update { it.copy(text = getString(R.string.not_connected), emoji = "") }
             return
         }
         if (camera.active) {
@@ -421,7 +421,7 @@ class CoverActivity : androidx.activity.ComponentActivity() {
                 val jpeg = photo
                 closeCamera()
                 if (jpeg == null) ask { voice -> CharmApp.bridge().callAttr("ask_voice", wav, voice) }
-                else ask { voice -> CharmApp.bridge().callAttr("ask_image", jpeg, wav, voice) }
+                else ask { voice -> CharmApp.bridge().callAttr("ask_image", jpeg, wav, voice, java.util.Locale.getDefault().language) }
             }, if (photo == null) 600L else 0L)
             return
         }
@@ -431,7 +431,7 @@ class CoverActivity : androidx.activity.ComponentActivity() {
     /** Send something to Muse off the main thread, then show and speak the answer. */
     private fun ask(call: (Boolean) -> com.chaquo.python.PyObject) {
         if (!CharmBus.online) {
-            CharmBus.update { it.copy(text = "Nejsem připojený k Muse. Zkouším to znovu…", emoji = "") }
+            CharmBus.update { it.copy(text = getString(R.string.not_connected), emoji = "") }
             return
         }
         CharmBus.update { it.copy(mood = Mood.THINKING, text = "", emoji = "") }
@@ -448,9 +448,9 @@ class CoverActivity : androidx.activity.ComponentActivity() {
                     if (audio.isNotEmpty()) svc?.playMuse(audio, text) else svc?.speak(text)
                 }
             } else {
-                val why = result.optString("detail").ifBlank { result.optString("error", "bez odpovědi") }
+                val why = result.optString("detail").ifBlank { result.optString("error", getString(R.string.no_reply)) }
                 CharmBus.update { it.copy(mood = if (CharmBus.online) Mood.IDLE else Mood.OFFLINE,
-                                          text = "Nepovedlo se: $why") }
+                                          text = getString(R.string.failed, why)) }
             }
         }
     }

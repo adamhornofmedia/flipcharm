@@ -14,7 +14,7 @@ enum class Mood { OFFLINE, IDLE, LISTENING, THINKING, SPEAKING, PAIRING }
 
 data class CharmState(
     val mood: Mood = Mood.OFFLINE,
-    val status: String = "Spouštím…",
+    val status: String = tr(R.string.starting),
     val text: String = "",
     val emoji: String = "",
     /** File of the Muse's own avatar still, synced from the Gadget API, or "". */
@@ -48,13 +48,20 @@ object CharmBus {
     fun unlisten(l: (CharmState) -> Unit) { listeners -= l }
 }
 
+/** A UI string in the phone's language (English, or Czech on a Czech phone). */
+fun tr(id: Int, vararg args: Any): String = CharmApp.context.getString(id, *args)
+
 class CharmApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        context = this
         if (!Python.isStarted()) Python.start(AndroidPlatform(this))
     }
 
     companion object {
+        lateinit var context: Application
+            private set
+
         fun bridge(): PyObject = Python.getInstance().getModule("charm_bridge")
 
         fun bridgeState(): JSONObject = try {

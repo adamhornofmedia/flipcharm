@@ -49,7 +49,7 @@ class CameraMode(private val ctx: Context, private val owner: LifecycleOwner, va
                 p.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, capture)
             } catch (e: Exception) {
                 active = false
-                onError(e.message ?: "kamera nejde spustit")
+                onError(e.message ?: tr(R.string.camera_cant_start))
             }
         }, ContextCompat.getMainExecutor(ctx))
     }

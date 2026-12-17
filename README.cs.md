@@ -15,7 +15,7 @@ se změní na **gadget Muse**, který běží nonstop.
   (v klidu, při přemýšlení) a bílé pozadí za běhu odstraní. Bez spárování
   ukazuje vestavěný talisman.
 - **Mluvení:** podržíš avatara, mluvíš, pustíš. Odpověď se ukáže jako text a
-  telefon ji přečte (Google TTS, nejlepší offline český hlas).
+  telefon ji přečte (Google TTS, nejlepší offline hlas v jazyce telefonu).
 - **Kamera:** dvakrát ťukni a vnější displej je hledáček hlavních kamer.
   Ťuknutí pošle fotku s otázkou „Co je na fotce?“, podržení pošle fotku s tvou
   hlasovou otázkou.

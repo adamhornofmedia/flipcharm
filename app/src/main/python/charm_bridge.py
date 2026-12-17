@@ -504,7 +504,7 @@ def set_sdk_token(token: str) -> str:
     from musegadget import config
     token = (token or "").strip()
     if not config._SDK_TOKEN.fullmatch(token):
-        return "Token nevypadá jako mgst_… z gadgets.muse.ai"
+        return "bad_token"
     path = os.path.join(config.state_dir(), config.SDK_TOKEN_FILE)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
@@ -601,12 +601,16 @@ def ask_text(text: str, muse_voice: bool = False) -> str:
     return _ask(lambda s: s.send_chat(text, device="mcu-wearable", output_modality=modality), muse_voice)
 
 
-PHOTO_PROMPT = ("Fotka z kamery na vnějším displeji Flipu. Odpověz krátce a mluveně, "
-                "jednou až třemi větami, česky.")
-DEFAULT_PHOTO_QUESTION = "Co je na fotce?"
+PHOTO_PROMPT = {
+    "en": "A photo from the camera on the Flip's cover screen. Answer briefly, in spoken style, "
+          "in one to three sentences.",
+    "cs": "Fotka z kamery na vnějším displeji Flipu. Odpověz krátce a mluveně, "
+          "jednou až třemi větami, česky.",
+}
+DEFAULT_PHOTO_QUESTION = {"en": "What's in the photo?", "cs": "Co je na fotce?"}
 
 
-def ask_image(jpeg: bytes, wav=None, muse_voice: bool = False) -> str:
+def ask_image(jpeg: bytes, wav=None, muse_voice: bool = False, lang: str = "en") -> str:
     """Send a photo, with the question as a voice note (``wav``) or, without one, a default question.
 
     One chat request with both items, so Muse answers the spoken question about the picture.
@@ -616,7 +620,11 @@ def ask_image(jpeg: bytes, wav=None, muse_voice: bool = False) -> str:
     picture = bytes(jpeg)
     check_image(picture, "image/jpeg")
     voice = bytes(wav) if wav is not None else b""
-    text = PHOTO_PROMPT if voice else f"{PHOTO_PROMPT} {DEFAULT_PHOTO_QUESTION}"
+    lang = lang if lang in PHOTO_PROMPT else "en"
+    prompt = PHOTO_PROMPT[lang]
+    if lang == "en":
+        prompt += " Reply in the language of the question." if voice else ""
+    text = prompt if voice else f"{prompt} {DEFAULT_PHOTO_QUESTION[lang]}"
 
     def send(session):
         items = [{"type": "text", "text": text},
@@ -668,7 +676,7 @@ class _PhoneNetwork:
             ssid = str(_host.wifiName() or "")
         except Exception:
             pass
-        return {"ssid": ssid or "Flip (už online)", "rssi": -40, "secure": False}
+        return {"ssid": ssid or "Flip (already online)", "rssi": -40, "secure": False}
 
 
 def pairing_open() -> str:

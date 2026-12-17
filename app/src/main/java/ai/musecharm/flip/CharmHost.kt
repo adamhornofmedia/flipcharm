@@ -17,11 +17,11 @@ class CharmHost(private val service: GadgetService) {
             when (state) {
                 "online" -> it.copy(
                     mood = if (it.mood == Mood.OFFLINE) Mood.IDLE else it.mood,
-                    status = "Připojeno · $detail",
+                    status = tr(R.string.connected_to, detail),
                 )
-                "connecting" -> it.copy(status = "Připojuji k Muse…")
+                "connecting" -> it.copy(status = tr(R.string.connecting))
                 else -> it.copy(mood = if (it.mood == Mood.PAIRING) it.mood else Mood.OFFLINE,
-                                status = "Offline · zkouším znovu")
+                                status = tr(R.string.offline_retrying))
             }
         }
     }

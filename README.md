@@ -6,8 +6,8 @@ Inner displays on Galaxy Z Flips break often. Instead of ending up in a drawer
 or as e-waste, such a phone can keep working: its cover screen (Flex Window)
 becomes a [Muse](https://gadgets.muse.ai) gadget that runs 24/7.
 
-Unofficial community project, not affiliated with Meta or Samsung. The app's UI
-is in Czech for now.
+Unofficial community project, not affiliated with Meta or Samsung. The app is in
+English, or in Czech on a Czech phone.
 
 ![Demo](screenshots/7-speaking.png)
 
@@ -17,7 +17,7 @@ is in Czech for now.
   (idle, thinking) and removes the white background on the fly. Before pairing it
   shows a built-in charm.
 - **Talk:** hold the avatar, speak, let go. The reply shows up as text and the
-  phone reads it aloud (Google TTS, best offline voice).
+  phone reads it aloud (Google TTS, best offline voice for the phone's language).
 - **Camera:** double-tap and the cover screen becomes the viewfinder of the main
   cameras. A tap sends the photo with "What's in the photo?", holding sends it
   with your spoken question.
@@ -64,8 +64,7 @@ Build the app (below) and run:
 
 The script installs the app, grants its permissions (microphone, camera,
 Bluetooth, background starts), exempts it from battery optimization and starts it
-on the cover screen. Enter the token in the app through **⚙ → Uložit token**
-(Save token), for example from the clipboard, or pass it to the script:
+on the cover screen. Enter the token in the app through **⚙ → Save token**, for example from the clipboard, or pass it to the script:
 `./install.sh mgst_…`.
 
 ## Pairing
@@ -77,7 +76,7 @@ On the **second** phone, in the Muse app:
 3. Confirm the warning. For Wi-Fi pick the offered network (the Flip is already
    online).
 
-You can reopen pairing with **⚙ → Spárovat s Muse** (Pair with Muse).
+You can reopen pairing with **⚙ → Pair with Muse**.
 
 ## Controls
 
@@ -126,7 +125,7 @@ Chaquopy (path in `app/build.gradle.kts` → `buildPython`). Then:
   should work, but the cover display number may differ
   (`COVER_DISPLAY=… ./install.sh`).
 - Muse's own voice (`stream_tts`) currently returns an error for community
-  devices, so Google TTS reads replies. You can try "Hlas: Muse (pokus)" in ⚙.
+  devices, so Google TTS reads replies. You can try "Voice: Muse (experimental)" in ⚙.
 - Muse sends avatar clips only on white. Removing the white is an estimate based
   on brightness and saturation.
 

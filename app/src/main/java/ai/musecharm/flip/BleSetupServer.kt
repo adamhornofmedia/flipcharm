@@ -48,7 +48,7 @@ class BleSetupServer(private val ctx: Context, private val bleName: String) {
         private set
 
     fun start() {
-        check(adapter.isEnabled) { "Bluetooth je vypnutý" }
+        check(adapter.isEnabled) { tr(R.string.bt_off) }
         originalName = adapter.name
         // The Muse app looks for MuseGadgetXXXXXX; Android advertises the adapter's name.
         adapter.name = bleName

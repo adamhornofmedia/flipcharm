@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_desc">Tvůj Muse na vnějším displeji</string>
+    <string name="starting">Spouštím…</string>
+    <string name="connected_to">Připojeno · %1$s</string>
+    <string name="connected">Připojeno</string>
+    <string name="connecting">Připojuji k Muse…</string>
+    <string name="offline_retrying">Offline · zkouším znovu</string>
+    <string name="offline">Offline</string>
+    <string name="listening">Poslouchám…</string>
+    <string name="thinking">Přemýšlím…</string>
+    <string name="speaking">Mluvím</string>
+    <string name="pairing">Párování</string>
+    <string name="tap_to_ask">Ťukni a zeptej se</string>
+    <string name="hold_and_talk">Drž a mluv</string>
+    <string name="camera_hint">Podrž a zeptej se · ťukni = „Co to je?“ · 2× ťukni = zpět</string>
+    <string name="menu_pair">Spárovat s Muse</string>
+    <string name="voice_on">Hlas: zapnutý</string>
+    <string name="voice_off">Hlas: vypnutý</string>
+    <string name="screen_always_on">Displej: stále zapnutý</string>
+    <string name="screen_may_sleep">Displej: může zhasnout</string>
+    <string name="voice_muse">Hlas: Muse (pokus)</string>
+    <string name="voice_google">Hlas: Google</string>
+    <string name="avatar_muse">Avatar: můj Muse</string>
+    <string name="avatar_charm">Avatar: talisman</string>
+    <string name="token_hint">Token SDK (mgst_…)</string>
+    <string name="save_token">Uložit token</string>
+    <string name="close">Zavřít</string>
+    <string name="token_saved">Token uložen ✓ · ⚙ → Spárovat</string>
+    <string name="token_bad">Token nevypadá jako mgst_… z gadgets.muse.ai</string>
+    <string name="no_mic">Chybí oprávnění k mikrofonu</string>
+    <string name="not_connected">Nejsem připojený k Muse. Zkouším to znovu…</string>
+    <string name="no_reply">bez odpovědi</string>
+    <string name="failed">Nepovedlo se: %1$s</string>
+    <string name="camera_error">Kamera: %1$s</string>
+    <string name="camera_cant_start">kamera nejde spustit</string>
+    <string name="photo_failed">Fotka se nepovedla</string>
+    <string name="running">Muse Charm běží</string>
+    <string name="need_token">Chybí token SDK · ⚙</string>
+    <string name="not_paired">Nespárováno · ⚙ → Spárovat</string>
+    <string name="token_first">Nejdřív vlož token SDK (⚙)</string>
+    <string name="pairing_open">Párování otevřeno</string>
+    <string name="pairing_steps">V aplikaci Muse na druhém telefonu: Nastavení → Zařízení → +\nVyber %1$s</string>
+    <string name="pairing_expired">Párování vypršelo</string>
+    <string name="paired_connecting">Spárováno ✓ připojuji…</string>
+    <string name="bt_off">Bluetooth je vypnutý</string>
+</resources>

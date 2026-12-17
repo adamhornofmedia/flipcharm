@@ -42,7 +42,7 @@ class GadgetService : Service() {
     override fun onCreate() {
         super.onCreate()
         instance = this
-        startForeground(1, notification("Muse Charm běží"), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        startForeground(1, notification(getString(R.string.running)), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
 
         val pm = getSystemService(PowerManager::class.java)
         cpuLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "musecharm:link").apply {
@@ -64,7 +64,7 @@ class GadgetService : Service() {
         val engine = if (runCatching { packageManager.getPackageInfo(google, 0) }.isSuccess) google else null
         tts = TextToSpeech(this, { status ->
             if (status == TextToSpeech.SUCCESS) {
-                pickCzechVoice()
+                pickVoice()
                 ttsReady = true
             }
         }, engine)
@@ -112,8 +112,8 @@ class GadgetService : Service() {
     fun refreshSetupStatus() {
         val s = CharmApp.bridgeState()
         val msg = when {
-            !s.optBoolean("has_token") -> "Chybí token SDK · ⚙"
-            !s.optBoolean("paired") -> "Nespárováno · ⚙ → Spárovat"
+            !s.optBoolean("has_token") -> getString(R.string.need_token)
+            !s.optBoolean("paired") -> getString(R.string.not_paired)
             else -> null
         }
         if (msg != null) CharmBus.update { it.copy(status = msg, mood = Mood.OFFLINE) }
@@ -168,17 +168,17 @@ class GadgetService : Service() {
         player = null
     }
 
-    /** The best Czech voice: highest quality, offline first (no lag, works without network). */
-    private fun pickCzechVoice() {
+    /** The best voice for the phone's language: highest quality, offline first (no lag, works without network). */
+    private fun pickVoice() {
         val t = tts ?: return
-        val cs = Locale("cs", "CZ")
+        val lang = Locale.getDefault()
         val voices = runCatching { t.voices }.getOrNull().orEmpty()
-            .filter { it.locale.language == "cs" && !it.features.orEmpty().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) }
+            .filter { it.locale.language == lang.language && !it.features.orEmpty().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) }
         val best = voices.maxWithOrNull(compareBy({ it.quality }, { !it.isNetworkConnectionRequired }, { -it.latency }))
-        if (best != null) t.voice = best else t.language = cs
+        if (best != null) t.voice = best else t.language = lang
         t.setSpeechRate(1.05f)
         Log.i(TAG, "tts engine=${t.defaultEngine} voice=${best?.name} quality=${best?.quality} " +
-            "network=${best?.isNetworkConnectionRequired} czech voices=${voices.size}")
+            "network=${best?.isNetworkConnectionRequired} voices for ${lang.language}=${voices.size}")
     }
 
     // -- Pairing ---------------------------------------------------------------
@@ -191,14 +191,14 @@ class GadgetService : Service() {
             } catch (e: Exception) { Log.e(TAG, "pairing_open", e); "" }
             main.post {
                 if (name.isEmpty()) {
-                    CharmBus.update { it.copy(status = "Nejdřív vlož token SDK (⚙)") }
+                    CharmBus.update { it.copy(status = getString(R.string.token_first)) }
                     return@post
                 }
                 try {
                     ble = BleSetupServer(this, name).also { it.start() }
                     CharmBus.update {
-                        it.copy(mood = Mood.PAIRING, status = "Párování otevřeno",
-                                text = "V aplikaci Muse na druhém telefonu: Nastavení → Zařízení → +\nVyber $name", emoji = "")
+                        it.copy(mood = Mood.PAIRING, status = getString(R.string.pairing_open),
+                                text = getString(R.string.pairing_steps, name), emoji = "")
                     }
                     main.postDelayed(pairingTimeout, PAIRING_WINDOW_MS)
                 } catch (e: Exception) {
@@ -209,7 +209,7 @@ class GadgetService : Service() {
         }
     }
 
-    private val pairingTimeout = Runnable { stopPairing("Párování vypršelo") }
+    private val pairingTimeout = Runnable { stopPairing(getString(R.string.pairing_expired)) }
 
     fun stopPairing(message: String) {
         main.removeCallbacks(pairingTimeout)
@@ -222,7 +222,7 @@ class GadgetService : Service() {
 
     /** Python: setup finished and the device tokens are saved. */
     fun onPaired() {
-        main.postDelayed({ stopPairing("Spárováno ✓ připojuji…") }, 1500)
+        main.postDelayed({ stopPairing(getString(R.string.paired_connecting)) }, 1500)
     }
 
     // -- Keeping the cover UI up ------------------------------------------------

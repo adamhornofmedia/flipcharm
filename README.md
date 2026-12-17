@@ -9,7 +9,7 @@ becomes a [Muse](https://gadgets.muse.ai) gadget that runs 24/7.
 Unofficial community project, not affiliated with Meta or Samsung. The app is in
 English, or in Czech on a Czech phone.
 
-![Demo](screenshots/7-speaking.png)
+<img src="screenshots/main.png" width="360" alt="Demo"> <img src="screenshots/menu.png" width="360" alt="Menu">
 
 ## Features
 

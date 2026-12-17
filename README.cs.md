@@ -7,7 +7,7 @@ Vnitřní displeje na Flipech často odcházejí. Místo do šuplíku nebo do
 elektroodpadu může takový telefon dál sloužit: jeho vnější displej (Flex Window)
 se změní na **gadget Muse**, který běží nonstop.
 
-![Ukázka](screenshots/7-speaking.png)
+<img src="screenshots/main.png" width="360" alt="Ukázka"> <img src="screenshots/menu.png" width="360" alt="Menu">
 
 ## Co umí
 

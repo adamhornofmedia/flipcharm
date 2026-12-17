@@ -65,7 +65,6 @@ class CoverActivity : androidx.activity.ComponentActivity() {
         current = this
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setShowWhenLocked(true)
-        setTurnScreenOn(true)
         buildUi()
         GadgetService.start(this)
         handleIntent(intent)

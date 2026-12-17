@@ -283,8 +283,10 @@ class GadgetService : Service() {
     private val watchdog = object : Runnable {
         override fun run() {
             val hidden = CharmBus.activityHiddenSince
-            if (CharmBus.activityVisibleSince == 0L ||
-                (hidden > CharmBus.activityVisibleSince && System.currentTimeMillis() - hidden > RELAUNCH_AFTER_MS)) {
+            // With the screen off the charm is hidden on purpose: bringing it back would light it.
+            val interactive = getSystemService(PowerManager::class.java).isInteractive
+            if (interactive && (CharmBus.activityVisibleSince == 0L ||
+                (hidden > CharmBus.activityVisibleSince && System.currentTimeMillis() - hidden > RELAUNCH_AFTER_MS))) {
                 showCoverUi(-1)
             }
             main.postDelayed(this, WATCHDOG_MS)

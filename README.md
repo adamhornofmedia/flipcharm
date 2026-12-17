@@ -1,136 +1,136 @@
-# Flip Charm: Muse na vnějším displeji Galaxy Z Flip5
+# Flip Charm: Muse on the Galaxy Z Flip5 cover screen
 
-**English:** Inner displays on Galaxy Z Flips break often. This app gives such a
-phone a second life instead of making it e-waste: the cover screen becomes a
-24/7 [Muse](https://gadgets.muse.ai) gadget with your Muse's animated avatar,
-push-to-talk voice, spoken replies and a camera you can ask about. It embeds the
-official Python core of
-[muse-gadget-sdk](https://github.com/facebookincubator/muse-gadget-sdk). The UI
-is in Czech for now. Unofficial community project, not affiliated with Meta or
-Samsung.
+**English** · [Česky](README.cs.md)
 
----
+Inner displays on Galaxy Z Flips break often. Instead of ending up in a drawer
+or as e-waste, such a phone can keep working: its cover screen (Flex Window)
+becomes a [Muse](https://gadgets.muse.ai) gadget that runs 24/7.
 
-Vnitřní displeje na Flipech často odcházejí. Místo do šuplíku nebo do
-elektroodpadu může takový telefon dál sloužit: jeho vnější displej (Flex Window)
-se změní na **gadget Muse**, který běží nonstop.
+Unofficial community project, not affiliated with Meta or Samsung. The app's UI
+is in Czech for now.
 
-![Ukázka](screenshots/7-speaking.png)
+![Demo](screenshots/7-speaking.png)
 
-## Co umí
+## Features
 
-- **Animovaný avatar tvého Muse.** Stáhne si jeho obrázek i videoklipy
-  (v klidu, při přemýšlení) a bílé pozadí za běhu odstraní. Bez spárování
-  ukazuje vestavěný talisman.
-- **Mluvení:** podržíš avatara, mluvíš, pustíš. Odpověď se ukáže jako text a
-  telefon ji přečte (Google TTS, nejlepší offline český hlas).
-- **Kamera:** dvakrát ťukni a vnější displej je hledáček hlavních kamer.
-  Ťuknutí pošle fotku s otázkou „Co je na fotce?“, podržení pošle fotku s tvou
-  hlasovou otázkou.
-- **Nonstop:** displej nezhasíná (po 10 minutách se ztlumí), po vypnutí
-  tlačítkem se avatar za pár sekund vrátí, po restartu se aplikace spustí sama.
-- **Widget pro vnější displej** jako záloha, když obrazovku převezme Samsung.
-- **Příkazy pro Muse:** Muse vidí zařízení „Flip Charm“ a může sám:
+- **Your Muse's animated avatar.** The app downloads its picture and video clips
+  (idle, thinking) and removes the white background on the fly. Before pairing it
+  shows a built-in charm.
+- **Talk:** hold the avatar, speak, let go. The reply shows up as text and the
+  phone reads it aloud (Google TTS, best offline voice).
+- **Camera:** double-tap and the cover screen becomes the viewfinder of the main
+  cameras. A tap sends the photo with "What's in the photo?", holding sends it
+  with your spoken question.
+- **24/7:** the screen stays on (dims after 10 minutes), the avatar comes back a
+  few seconds after the power key, and the app starts by itself after a reboot.
+- **Cover screen widget** as a fallback when Samsung's cover home takes over.
+- **Commands for Muse:** Muse sees a "Flip Charm" device and can, on its own:
 
-| Příkaz | Co udělá |
+| Command | What it does |
 |---|---|
-| `charm.show` | ukáže na displeji krátkou zprávu (a emoji) |
-| `charm.say` | řekne větu nahlas a ukáže ji |
-| `charm.battery` | zjistí stav baterie a nabíjení |
+| `charm.show` | shows a short message (and emoji) on the screen |
+| `charm.say` | says a sentence aloud and shows it |
+| `charm.battery` | reads battery level and charging state |
 
-Muse **nedostane** přístup k shellu ani k souborům telefonu.
+Muse gets **no** access to a shell or to the phone's files.
 
-## Co budeš potřebovat
+## What you need
 
-1. **Token SDK** z <https://gadgets.muse.ai/settings/sdk-tokens> (`mgst_…`).
-2. **Druhý telefon nebo tablet** s aplikací Muse a tvým účtem. Flip se
-   nedokáže spárovat sám se sebou. Párování proběhne jen jednou.
-3. **Ladění přes USB** zapnuté na Flipu a počítač s `adb`.
+1. An **SDK token** from <https://gadgets.muse.ai/settings/sdk-tokens> (`mgst_…`).
+2. A **second phone or tablet** with the Muse app and your account. The Flip
+   can't pair with itself. Pairing happens only once.
+3. **USB debugging** enabled on the Flip and a computer with `adb`.
 
-### Ladění přes USB bez vnitřního displeje
+### USB debugging without the inner display
 
-Pokud `adb devices` telefon ukáže, tuhle část přeskoč. Jinak:
+If `adb devices` lists the phone, skip this. Otherwise:
 
-- **Nastavení jde otevřít na vnějším displeji** přes Good Lock → MultiStar →
-  *I ♡ Galaxy Foldable* → *Launcher Widget*, případně Nastavení → Pokročilé
-  funkce → Labs. Pak O telefonu → Informace o softwaru → 7× ťukni na *Číslo
-  sestavení* → Možnosti pro vývojáře → *Ladění USB*.
-- **Vnitřní displej nic neukazuje, ale dotyk funguje:** jde to naslepo.
-- Až `adb` funguje, `scrcpy` ti ukáže a nechá ovládat celý telefon z počítače.
+- **If Settings can open on the cover screen** (Good Lock → MultiStar →
+  *I ♡ Galaxy Foldable* → *Launcher Widget*, or Settings → Advanced features →
+  Labs): About phone → Software information → tap *Build number* 7× → Developer
+  options → *USB debugging*.
+- **If the inner display shows nothing but touch still works:** it can be done
+  blind.
+- Once `adb` works, `scrcpy` shows and controls the whole phone from your
+  computer.
 
-## Instalace
+## Install
 
-Sestav aplikaci (níže) a spusť:
+Build the app (below) and run:
 
 ```bash
 ./install.sh
 ```
 
-Skript nainstaluje aplikaci, udělí oprávnění (mikrofon, kamera, Bluetooth,
-spouštění na pozadí), vypne pro ni úsporu baterie a spustí ji na vnějším
-displeji. Token vložíš v aplikaci přes **⚙ → Uložit token** (např. ze schránky),
-nebo ho předáš skriptu: `./install.sh mgst_…`.
+The script installs the app, grants its permissions (microphone, camera,
+Bluetooth, background starts), exempts it from battery optimization and starts it
+on the cover screen. Enter the token in the app through **⚙ → Uložit token**
+(Save token), for example from the clipboard, or pass it to the script:
+`./install.sh mgst_…`.
 
-## Párování
+## Pairing
 
-Na **druhém** telefonu v aplikaci Muse:
+On the **second** phone, in the Muse app:
 
-1. Nastavení → Zařízení → Režim pro vývojáře → **Povolit komunitní zařízení**.
-2. Nastavení → Zařízení → **+** → vyber `MuseGadget…`, které Flip ukazuje.
-3. Potvrď varování. U Wi-Fi vyber nabídnutou síť (Flip už online je).
+1. Settings → Devices → Developer mode → **Allow community devices**.
+2. Settings → Devices → **+** → pick the `MuseGadget…` the Flip shows.
+3. Confirm the warning. For Wi-Fi pick the offered network (the Flip is already
+   online).
 
-Párování se dá znovu otevřít přes **⚙ → Spárovat s Muse**.
+You can reopen pairing with **⚙ → Spárovat s Muse** (Pair with Muse).
 
-## Ovládání
+## Controls
 
-| Gesto | Co udělá |
+| Gesture | What it does |
 |---|---|
-| podržet | nahrát otázku, puštěním odeslat |
-| ťuknout | zopakovat nebo zastavit odpověď |
-| 2× ťuknout | kamera (v ní: ťuknutí = „Co to je?“, podržení = vlastní otázka, 2× = zpět) |
-| ⚙ | párování, token, hlas, avatar, stále zapnutý displej |
+| hold | record a question, let go to send |
+| tap | repeat or stop the reply |
+| double-tap | camera (inside: tap = "What is it?", hold = your own question, double-tap = back) |
+| ⚙ | pairing, token, voice, avatar, always-on screen |
 
-Widget přidáš v Nastavení → Displej krytu → Widgety → Muse Charm.
+Add the widget in Settings → Cover screen → Widgets → Muse Charm.
 
-## Jak to funguje
+## How it works
 
-- Protokol (párování přes BLE, šifrované spojení Noise, hlasové zprávy,
-  fotky, identita avatara) obstarává **oficiální Python jádro**
-  z muse-gadget-sdk (`linux/src/musegadget`, commit `093f530`, Apache-2.0),
-  které běží přímo v aplikaci přes [Chaquopy](https://chaquo.com/chaquopy/).
-- `charm_bridge.py` ho přizpůsobuje telefonu: úložiště, certifikáty, BLE přes
-  Kotlin, bezpečné příkazy, stahování avatara a klipů.
-- Kotlin: `CoverActivity` (UI), `CharmView` (talisman a obrázek avatara),
-  `ClipPlayer` (animace přes OpenGL s odstraněním bílého pozadí),
-  `CameraMode` (CameraX), `GadgetService` (služba nonstop, TTS, hlídání
-  displeje), `BleSetupServer` (GATT server pro párování), `CharmWidget`.
+- The protocol (BLE pairing, Noise-encrypted link, voice messages, photos, avatar
+  identity) is handled by the **official Python core** of
+  [muse-gadget-sdk](https://github.com/facebookincubator/muse-gadget-sdk)
+  (`linux/src/musegadget`, commit `093f530`, Apache-2.0), running inside the app
+  through [Chaquopy](https://chaquo.com/chaquopy/).
+- `charm_bridge.py` adapts it to the phone: storage, certificates, BLE through
+  Kotlin, safe commands, avatar and clip download.
+- Kotlin: `CoverActivity` (UI), `CharmView` (charm and avatar still),
+  `ClipPlayer` (OpenGL clip playback with white-background removal),
+  `CameraMode` (CameraX), `GadgetService` (24/7 service, TTS, keeping the screen
+  up), `BleSetupServer` (GATT server for pairing), `CharmWidget`.
 
-## Sestavení
+## Build
 
-JDK 17, Android SDK (`local.properties` → `sdk.dir`) a Python 3.13 pro
-Chaquopy (cesta v `app/build.gradle.kts` → `buildPython`). Pak:
+JDK 17, the Android SDK (`local.properties` → `sdk.dir`) and Python 3.13 for
+Chaquopy (path in `app/build.gradle.kts` → `buildPython`). Then:
 
 ```bash
 ./gradlew assembleDebug
 ```
 
-## Tipy pro provoz nonstop
+## Running 24/7
 
-- Nech Flip na nabíječce a zapni **Ochranu baterie** (nabíjení do 80–85 %).
-- Displej se po 10 minutách nečinnosti ztlumí a avatar se pomalu posouvá,
-  aby se OLED nevypálil.
+- Keep the Flip on a charger and turn on **Battery protection** (charge to
+  80–85 %).
+- After 10 idle minutes the screen dims and the avatar drifts slowly so the OLED
+  doesn't burn in.
 
-## Omezení
+## Limitations
 
-- Ověřeno na Galaxy Z Flip5 (SM-F731B), One UI 7 / Android 15. Jiné Flipy by
-  měly fungovat, číslo vnějšího displeje se ale může lišit
+- Tested on a Galaxy Z Flip5 (SM-F731B), One UI 7 / Android 15. Other Flips
+  should work, but the cover display number may differ
   (`COVER_DISPLAY=… ./install.sh`).
-- Vlastní hlas Muse (`stream_tts`) komunitním zařízením zatím vrací chybu, proto
-  čte Google TTS. V ⚙ jde zkusit „Hlas: Muse (pokus)“.
-- Klipy avatara Muse posílá jen na bílém pozadí. Odstranění bílé je
-  odhad podle jasu a sytosti barev.
+- Muse's own voice (`stream_tts`) currently returns an error for community
+  devices, so Google TTS reads replies. You can try "Hlas: Muse (pokus)" in ⚙.
+- Muse sends avatar clips only on white. Removing the white is an estimate based
+  on brightness and saturation.
 
-## Licence
+## License
 
-Apache-2.0 (viz `LICENSE`). Přibalené jádro muse-gadget-sdk má vlastní licenci
-v `LICENSE-muse-gadget-sdk`.
+Apache-2.0 (see `LICENSE`). The bundled muse-gadget-sdk core has its own license
+in `LICENSE-muse-gadget-sdk`.

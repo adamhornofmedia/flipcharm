@@ -1,0 +1,12 @@
+build/
+.gradle/
+local.properties
+app/build/
+*.apk
+# Screenshots from a real phone can show personal replies, photos and notifications
+screenshots/flip-*.png
+*.mp4
+.idea/
+.DS_Store
+__pycache__/
+*.pyc

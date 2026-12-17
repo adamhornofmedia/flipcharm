@@ -1,0 +1,470 @@
+package ai.musecharm.flip
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.Typeface
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.text.InputType
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.view.WindowManager
+import android.widget.Button
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import org.json.JSONObject
+import java.util.concurrent.Executors
+
+/**
+ * The cover-screen UI: the charm on top, Muse's latest words below.
+ * Hold the charm to talk, release to send. Tap it to repeat (or stop) the reply.
+ */
+class CoverActivity : androidx.activity.ComponentActivity() {
+
+    private val main = Handler(Looper.getMainLooper())
+    private val asker = Executors.newSingleThreadExecutor()
+    private lateinit var charm: CharmView
+    private lateinit var clip: ClipPlayer
+    private lateinit var status: TextView
+    private lateinit var emoji: TextView
+    private lateinit var reply: TextView
+    private lateinit var hint: TextView
+    private lateinit var menu: LinearLayout
+    private lateinit var replyBox: View
+    private lateinit var camera: CameraMode
+    private lateinit var cameraLayer: FrameLayout
+    private var photo: ByteArray? = null
+    private var lastTapAt = 0L
+    private var recorder: VoiceRecorder? = null
+    private var recording = false
+    private var lastTouch = System.currentTimeMillis()
+    private val listener: (CharmState) -> Unit = { render(it) }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        current = this
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        setShowWhenLocked(true)
+        setTurnScreenOn(true)
+        buildUi()
+        GadgetService.start(this)
+        handleIntent(intent)
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO,
+                Manifest.permission.BLUETOOTH_ADVERTISE, Manifest.permission.BLUETOOTH_CONNECT,
+                Manifest.permission.POST_NOTIFICATIONS), 1)
+        }
+        main.post(dimmer)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    /** Extras for setup over adb: --es sdk_token mgst_… and/or --ez pair true. */
+    private fun handleIntent(i: Intent?) {
+        val token = i?.getStringExtra("sdk_token")
+        if (!token.isNullOrBlank()) saveToken(token)
+        if (i?.getBooleanExtra("pair", false) == true) GadgetService.start(this, GadgetService.ACTION_PAIR)
+        // Debug builds only: --es demo idle|listening|thinking|speaking [--es text …] to preview the UI.
+        val demo = i?.getStringExtra("demo")
+        if (demo != null && (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            val mood = Mood.valueOf(demo.uppercase())
+            main.postDelayed({
+                CharmBus.update { it.copy(mood = mood, status = "Připojeno · Muse", text = i.getStringExtra("text") ?: "",
+                                          avatar = i.getStringExtra("avatar") ?: it.avatar) }
+                if (mood == Mood.LISTENING) { charm.mood = mood; charm.level = 0.7f }
+            }, 300)
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        CharmBus.activityVisibleSince = System.currentTimeMillis()
+        CharmBus.listen(listener)
+        hideSystemBars()
+    }
+
+    override fun onStop() {
+        if (::camera.isInitialized && camera.active) closeCamera()
+        CharmBus.unlisten(listener)
+        CharmBus.activityHiddenSince = System.currentTimeMillis()
+        if (recording) stopTalking(send = false)
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        if (current === this) current = null
+        main.removeCallbacksAndMessages(null)
+        super.onDestroy()
+    }
+
+    // -- UI ----------------------------------------------------------------------
+
+    private fun sp(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, v, resources.displayMetrics)
+    private fun dp(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, resources.displayMetrics).toInt()
+
+    private fun buildUi() {
+        val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        status = TextView(this).apply {
+            setTextColor(0xFF9C948C.toInt()); textSize = 12f; gravity = Gravity.CENTER
+            setPadding(dp(48f), dp(6f), dp(48f), 0)
+        }
+        charm = CharmView(this)
+        emoji = TextView(this).apply { textSize = 28f; gravity = Gravity.CENTER; visibility = View.GONE }
+        reply = TextView(this).apply {
+            setTextColor(0xFFF2ECE6.toInt()); textSize = 19f; gravity = Gravity.CENTER
+            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+            setLineSpacing(0f, 1.15f)
+            setPadding(dp(20f), dp(4f), dp(20f), dp(16f))
+        }
+        hint = TextView(this).apply {
+            text = "Drž a mluv"; setTextColor(0xFF6E6862.toInt()); textSize = 14f; gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(14f))
+        }
+        val scroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            addView(LinearLayout(this@CoverActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(emoji); addView(reply)
+            })
+        }
+        column.addView(status, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        // The Muse's animated avatar sits exactly over the drawn charm; touches still go to the charm.
+        clip = ClipPlayer(this).apply { visibility = View.GONE; isClickable = false; isFocusable = false }
+        val stage = FrameLayout(this).apply {
+            addView(charm, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            addView(clip, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+        column.addView(stage, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.15f))
+        replyBox = scroll
+        column.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        column.addView(hint, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        root.addView(column)
+
+        val gear = TextView(this).apply {
+            text = "⚙"; textSize = 22f; setTextColor(0xFF6E6862.toInt())
+            setPadding(dp(14f), dp(6f), dp(14f), dp(14f))
+            setOnClickListener { toggleMenu(true) }
+        }
+        root.addView(gear, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END))
+
+        menu = buildMenu()
+        // Camera: the cover screen is the main cameras' viewfinder.
+        val preview = androidx.camera.view.PreviewView(this).apply {
+            scaleType = androidx.camera.view.PreviewView.ScaleType.FILL_CENTER
+        }
+        camera = CameraMode(this, this, preview)
+        cameraLayer = FrameLayout(this).apply {
+            visibility = View.GONE
+            setBackgroundColor(Color.BLACK)
+            addView(preview, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            addView(TextView(this@CoverActivity).apply {
+                text = "Podrž a zeptej se · ťukni = „Co to je?“ · 2× ťukni = zpět"
+                setTextColor(Color.WHITE); textSize = 13f; gravity = Gravity.CENTER
+                setBackgroundColor(0x99000000.toInt()); setPadding(dp(8f), dp(6f), dp(8f), dp(6f))
+            }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
+            setOnTouchListener { _, e -> onCameraTouch(e); true }
+        }
+        root.addView(cameraLayer, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+
+        root.addView(menu, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+
+        charm.setOnTouchListener { _, e -> onCharmTouch(e); true }
+        root.setOnApplyWindowInsetsListener { v, insets ->
+            val cut = insets.getInsets(WindowInsets.Type.displayCutout() or WindowInsets.Type.systemBars())
+            v.setPadding(cut.left, cut.top, cut.right, cut.bottom)
+            insets
+        }
+        setContentView(root)
+    }
+
+    private fun buildMenu(): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        setBackgroundColor(0xF2000000.toInt())
+        visibility = View.GONE
+        setPadding(dp(28f), dp(20f), dp(28f), dp(20f))
+        isClickable = true
+
+        fun button(label: String, onClick: (Button) -> Unit) = Button(this@CoverActivity).apply {
+            text = label; isAllCaps = false; textSize = 16f
+            setOnClickListener { onClick(this) }
+        }.also { addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)) }
+
+        button("Spárovat s Muse") {
+            toggleMenu(false)
+            GadgetService.start(this@CoverActivity, GadgetService.ACTION_PAIR)
+        }
+        button(if (Prefs.voice(this@CoverActivity)) "Hlas: zapnutý" else "Hlas: vypnutý") { b ->
+            val on = !Prefs.voice(this@CoverActivity)
+            Prefs.setVoice(this@CoverActivity, on)
+            b.text = if (on) "Hlas: zapnutý" else "Hlas: vypnutý"
+        }
+        button(if (Prefs.alwaysOn(this@CoverActivity)) "Displej: stále zapnutý" else "Displej: může zhasnout") { b ->
+            val on = !Prefs.alwaysOn(this@CoverActivity)
+            Prefs.setAlwaysOn(this@CoverActivity, on)
+            GadgetService.instance?.applyAlwaysOn()
+            b.text = if (on) "Displej: stále zapnutý" else "Displej: může zhasnout"
+        }
+        button(if (Prefs.museVoice(this@CoverActivity)) "Hlas: Muse (pokus)" else "Hlas: Google") { b ->
+            val on = !Prefs.museVoice(this@CoverActivity)
+            Prefs.setMuseVoice(this@CoverActivity, on)
+            b.text = if (on) "Hlas: Muse (pokus)" else "Hlas: Google"
+        }
+        button(if (Prefs.museAvatar(this@CoverActivity)) "Avatar: můj Muse" else "Avatar: talisman") { b ->
+            val on = !Prefs.museAvatar(this@CoverActivity)
+            Prefs.setMuseAvatar(this@CoverActivity, on)
+            b.text = if (on) "Avatar: můj Muse" else "Avatar: talisman"
+            render(CharmBus.state)
+        }
+        val tokenField = EditText(this@CoverActivity).apply {
+            hint = "Token SDK (mgst_…)"; textSize = 14f
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setTextColor(Color.WHITE); setHintTextColor(0xFF6E6862.toInt())
+        }
+        addView(tokenField)
+        button("Uložit token") { saveToken(tokenField.text.toString()); tokenField.setText("") }
+        button("Zavřít") { toggleMenu(false) }
+    }
+
+    private fun toggleMenu(show: Boolean) {
+        menu.visibility = if (show) View.VISIBLE else View.GONE
+        lastTouch = System.currentTimeMillis()
+    }
+
+    private fun saveToken(token: String) {
+        asker.execute {
+            val err = runCatching { CharmApp.bridge().callAttr("set_sdk_token", token).toString() }
+                .getOrElse { it.message ?: "chyba" }
+            CharmBus.update { it.copy(status = if (err.isEmpty()) "Token uložen ✓ · ⚙ → Spárovat" else err) }
+        }
+    }
+
+    private fun render(s: CharmState) {
+        if (!recording) charm.mood = s.mood
+        charm.setAvatar(if (Prefs.museAvatar(this)) s.avatar else "")
+        val animated = Prefs.museAvatar(this) && s.clips.containsKey("idle") && !(::camera.isInitialized && camera.active)
+        clip.clips = if (Prefs.museAvatar(this)) s.clips else emptyMap()
+        clip.visibility = if (animated) View.VISIBLE else View.GONE
+        charm.alpha = if (animated) 0f else 1f
+        if (animated) clip.show(if (s.mood == Mood.THINKING) "working" else "idle")
+        status.text = s.status
+        reply.text = s.text
+        // Nothing to read: let the avatar have the whole screen.
+        replyBox.visibility = if (s.text.isEmpty() && s.emoji.isEmpty()) View.GONE else View.VISIBLE
+        emoji.text = s.emoji
+        emoji.visibility = if (s.emoji.isEmpty()) View.GONE else View.VISIBLE
+        hint.visibility = if (s.mood == Mood.IDLE && !recording) View.VISIBLE else View.INVISIBLE
+        lastTouch = System.currentTimeMillis()
+        applyDim(0f)
+    }
+
+    private fun hideSystemBars() {
+        window.insetsController?.let {
+            it.hide(WindowInsets.Type.systemBars())
+            it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+    }
+
+    /** After 10 idle minutes the screen dims (OLED care), but never turns off. */
+    private val dimmer = object : Runnable {
+        override fun run() {
+            val idle = System.currentTimeMillis() - lastTouch
+            applyDim(if (idle > DIM_AFTER_MS && charm.mood in setOf(Mood.IDLE, Mood.OFFLINE)) 1f else 0f)
+            main.postDelayed(this, 15_000)
+        }
+    }
+
+    private fun applyDim(d: Float) {
+        charm.dim = d
+        val a = 1f - 0.65f * d
+        reply.alpha = a; emoji.alpha = a; status.alpha = a; hint.alpha = a
+        window.attributes = window.attributes.apply {
+            screenBrightness = if (d > 0f) 0.05f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        }
+    }
+
+    // -- Talking -------------------------------------------------------------------
+
+    private var downAt = 0L
+    private val startHold = Runnable { startTalking() }
+
+    private fun onCharmTouch(e: MotionEvent) {
+        lastTouch = System.currentTimeMillis()
+        applyDim(0f)
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { downAt = System.currentTimeMillis(); main.postDelayed(startHold, HOLD_MS) }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                main.removeCallbacks(startHold)
+                if (recording) stopTalking(send = e.actionMasked == MotionEvent.ACTION_UP)
+                else if (e.actionMasked == MotionEvent.ACTION_UP) {
+                    val now = System.currentTimeMillis()
+                    if (now - lastTapAt < DOUBLE_TAP_MS) { main.removeCallbacks(singleTap); lastTapAt = 0; openCamera() }
+                    else { lastTapAt = now; main.postDelayed(singleTap, DOUBLE_TAP_MS) }
+                }
+            }
+        }
+    }
+
+    private val singleTap = Runnable { onTap() }
+
+    // -- Camera ----------------------------------------------------------------
+
+    private val cameraTimeout = Runnable { closeCamera() }
+
+    private fun openCamera() {
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.CAMERA), 2)
+            return
+        }
+        GadgetService.instance?.stopSpeaking()
+        buzz(20)
+        cameraLayer.visibility = View.VISIBLE
+        clip.visibility = View.GONE; clip.stop()
+        camera.start { why -> closeCamera(); CharmBus.update { it.copy(text = "Kamera: $why") } }
+        main.removeCallbacks(cameraTimeout); main.postDelayed(cameraTimeout, CAMERA_IDLE_MS)
+    }
+
+    private fun closeCamera() {
+        main.removeCallbacks(cameraTimeout)
+        camera.stop()
+        cameraLayer.visibility = View.GONE
+        render(CharmBus.state)
+    }
+
+    private val startPhotoQuestion = Runnable {
+        // Hold: freeze the picture now, then record the question about it.
+        camera.takePhoto { jpeg -> photo = jpeg }
+        startTalking()
+    }
+
+    private fun onCameraTouch(e: MotionEvent) {
+        lastTouch = System.currentTimeMillis()
+        main.removeCallbacks(cameraTimeout); main.postDelayed(cameraTimeout, CAMERA_IDLE_MS)
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { photo = null; main.postDelayed(startPhotoQuestion, HOLD_MS) }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                main.removeCallbacks(startPhotoQuestion)
+                if (recording) { stopTalking(send = e.actionMasked == MotionEvent.ACTION_UP); return }
+                if (e.actionMasked != MotionEvent.ACTION_UP) return
+                val now = System.currentTimeMillis()
+                if (now - lastTapAt < DOUBLE_TAP_MS) { main.removeCallbacks(quickPhoto); lastTapAt = 0; closeCamera() }
+                else { lastTapAt = now; main.postDelayed(quickPhoto, DOUBLE_TAP_MS) }
+            }
+        }
+    }
+
+    /** Tap: photo with the default question. */
+    private val quickPhoto = Runnable {
+        buzz(15)
+        camera.takePhoto { jpeg ->
+            closeCamera()
+            if (jpeg == null) CharmBus.update { it.copy(text = "Fotka se nepovedla") }
+            else ask { voice -> CharmApp.bridge().callAttr("ask_image", jpeg, null, voice) }
+        }
+    }
+
+    private fun onTap() {
+        val svc = GadgetService.instance ?: return
+        if (CharmBus.state.mood == Mood.SPEAKING) svc.stopSpeaking()
+        else if (CharmBus.state.text.isNotBlank()) svc.speak(CharmBus.state.text)
+    }
+
+    private fun startTalking() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            CharmBus.update { it.copy(status = "Chybí oprávnění k mikrofonu") }
+            return
+        }
+        GadgetService.instance?.stopSpeaking()
+        buzz(25)
+        recording = true
+        charm.mood = Mood.LISTENING
+        hint.visibility = View.INVISIBLE
+        recorder = VoiceRecorder { lvl -> charm.level = charm.level * 0.6f + lvl * 0.4f }.also { it.start() }
+    }
+
+    private fun stopTalking(send: Boolean) {
+        recording = false
+        val wav = recorder?.stop()
+        recorder = null
+        charm.level = 0f
+        if (!send || wav == null) {
+            charm.mood = CharmBus.state.mood
+            return
+        }
+        buzz(15)
+        if (!CharmBus.online) {
+            CharmBus.update { it.copy(text = "Nejsem připojený k Muse. Zkouším to znovu…", emoji = "") }
+            return
+        }
+        if (camera.active) {
+            // Give the still a moment if the hold was very short, then send picture + question.
+            main.postDelayed({
+                val jpeg = photo
+                closeCamera()
+                if (jpeg == null) ask { voice -> CharmApp.bridge().callAttr("ask_voice", wav, voice) }
+                else ask { voice -> CharmApp.bridge().callAttr("ask_image", jpeg, wav, voice) }
+            }, if (photo == null) 600L else 0L)
+            return
+        }
+        ask { voice -> CharmApp.bridge().callAttr("ask_voice", wav, voice) }
+    }
+
+    /** Send something to Muse off the main thread, then show and speak the answer. */
+    private fun ask(call: (Boolean) -> com.chaquo.python.PyObject) {
+        if (!CharmBus.online) {
+            CharmBus.update { it.copy(text = "Nejsem připojený k Muse. Zkouším to znovu…", emoji = "") }
+            return
+        }
+        CharmBus.update { it.copy(mood = Mood.THINKING, text = "", emoji = "") }
+        asker.execute {
+            val museVoice = Prefs.voice(this) && Prefs.museVoice(this)
+            val result = runCatching { JSONObject(call(museVoice).toString()) }
+                .getOrElse { JSONObject().put("ok", false).put("error", it.message) }
+            val text = result.optString("reply", "")
+            if (result.optBoolean("ok") && text.isNotBlank()) {
+                CharmBus.update { it.copy(mood = Mood.IDLE, text = text) }
+                val audio = result.optString("audio", "")
+                main.post {
+                    val svc = GadgetService.instance
+                    if (audio.isNotEmpty()) svc?.playMuse(audio, text) else svc?.speak(text)
+                }
+            } else {
+                val why = result.optString("detail").ifBlank { result.optString("error", "bez odpovědi") }
+                CharmBus.update { it.copy(mood = if (CharmBus.online) Mood.IDLE else Mood.OFFLINE,
+                                          text = "Nepovedlo se: $why") }
+            }
+        }
+    }
+
+    private fun buzz(ms: Long) {
+        runCatching { getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createOneShot(ms, 120)) }
+    }
+
+    companion object {
+        /** The live instance, so the service can see which display it ended up on. */
+        @Volatile var current: CoverActivity? = null
+        private const val HOLD_MS = 220L
+        private const val DOUBLE_TAP_MS = 300L
+        private const val CAMERA_IDLE_MS = 60_000L
+        private const val DIM_AFTER_MS = 10 * 60_000L
+    }
+}

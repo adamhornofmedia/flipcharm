@@ -24,6 +24,9 @@ adb install -r -g "$APK" >/dev/null
 # Spouštění UI ze služby (po restartu, po pádu) a běh bez uspávání.
 adb shell appops set $PKG SYSTEM_ALERT_WINDOW allow
 adb shell cmd deviceidle whitelist +$PKG >/dev/null
+# Device admin with only "force lock": the charm keeps the screen on, so it locks the phone
+# itself after a few idle minutes (only when a PIN, pattern or fingerprint is set).
+adb shell dpm set-active-admin ai.musecharm.flip/.LockAdmin >/dev/null 2>&1 || true
 adb shell cmd appops set $PKG RUN_ANY_IN_BACKGROUND allow || true
 
 # Vnější displej: Samsung ho hlásí jako druhý vestavěný displej (obvykle 1).

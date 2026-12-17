@@ -94,12 +94,14 @@ class CoverActivity : androidx.activity.ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        main.removeCallbacks(lockWatch); main.post(lockWatch)
         CharmBus.activityVisibleSince = System.currentTimeMillis()
         CharmBus.listen(listener)
         hideSystemBars()
     }
 
     override fun onStop() {
+        main.removeCallbacks(lockWatch)
         if (::camera.isInitialized && camera.active) closeCamera()
         CharmBus.unlisten(listener)
         CharmBus.activityHiddenSince = System.currentTimeMillis()
@@ -161,7 +163,7 @@ class CoverActivity : androidx.activity.ComponentActivity() {
         val gear = TextView(this).apply {
             text = "⚙"; textSize = 22f; setTextColor(0xFF6E6862.toInt())
             setPadding(dp(14f), dp(6f), dp(14f), dp(14f))
-            setOnClickListener { toggleMenu(true) }
+            setOnClickListener { if (LockGuard.locked(this@CoverActivity)) LockGuard.askUnlock(this@CoverActivity) else toggleMenu(true) }
         }
         root.addView(gear, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END))
@@ -258,7 +260,23 @@ class CoverActivity : androidx.activity.ComponentActivity() {
         }
     }
 
+    private var shownLocked = false
+
+    /** Watch the lock state; redraw when it changes (unlock by fingerprint, lock by timeout). */
+    private val lockWatch = object : Runnable {
+        override fun run() {
+            if (LockGuard.locked(this@CoverActivity) != shownLocked) render(CharmBus.state)
+            main.postDelayed(this, 1_000)
+        }
+    }
+
     private fun render(s: CharmState) {
+        val locked = LockGuard.locked(this)
+        shownLocked = locked
+        if (locked) {
+            if (menu.visibility == View.VISIBLE) toggleMenu(false)
+            if (::camera.isInitialized && camera.active) closeCamera()
+        }
         if (!recording) charm.mood = s.mood
         charm.setAvatar(if (Prefs.museAvatar(this)) s.avatar else "")
         val animated = Prefs.museAvatar(this) && s.clips.containsKey("idle") && !(::camera.isInitialized && camera.active)
@@ -266,13 +284,14 @@ class CoverActivity : androidx.activity.ComponentActivity() {
         clip.visibility = if (animated) View.VISIBLE else View.GONE
         charm.alpha = if (animated) 0f else 1f
         if (animated) clip.show(if (s.mood == Mood.THINKING) "working" else "idle")
-        status.text = s.status
-        reply.text = s.text
+        // Locked: no replies on screen, they can be personal.
+        status.text = if (locked) getString(R.string.locked) else s.status
+        reply.text = if (locked) "" else s.text
         // Nothing to read: let the avatar have the whole screen.
-        replyBox.visibility = if (s.text.isEmpty() && s.emoji.isEmpty()) View.GONE else View.VISIBLE
+        replyBox.visibility = if (locked || (s.text.isEmpty() && s.emoji.isEmpty())) View.GONE else View.VISIBLE
         emoji.text = s.emoji
         emoji.visibility = if (s.emoji.isEmpty()) View.GONE else View.VISIBLE
-        hint.visibility = if (s.mood == Mood.IDLE && !recording) View.VISIBLE else View.INVISIBLE
+        hint.visibility = if (s.mood == Mood.IDLE && !recording && !locked) View.VISIBLE else View.INVISIBLE
         lastTouch = System.currentTimeMillis()
         applyDim(0f)
     }
@@ -289,6 +308,7 @@ class CoverActivity : androidx.activity.ComponentActivity() {
         override fun run() {
             val idle = System.currentTimeMillis() - lastTouch
             applyDim(if (idle > DIM_AFTER_MS && charm.mood in setOf(Mood.IDLE, Mood.OFFLINE)) 1f else 0f)
+            if (idle > LOCK_AFTER_MS && !recording && charm.mood in setOf(Mood.IDLE, Mood.OFFLINE)) LockGuard.lockNow(this@CoverActivity)
             main.postDelayed(this, 15_000)
         }
     }
@@ -310,6 +330,13 @@ class CoverActivity : androidx.activity.ComponentActivity() {
     private fun onCharmTouch(e: MotionEvent) {
         lastTouch = System.currentTimeMillis()
         applyDim(0f)
+        if (LockGuard.locked(this)) {
+            // Locked: nothing to use, only ask the owner to unlock.
+            main.removeCallbacks(startHold)
+            if (recording) stopTalking(send = false)
+            if (e.actionMasked == MotionEvent.ACTION_UP) LockGuard.askUnlock(this)
+            return
+        }
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> { downAt = System.currentTimeMillis(); main.postDelayed(startHold, HOLD_MS) }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -464,6 +491,7 @@ class CoverActivity : androidx.activity.ComponentActivity() {
         @Volatile var current: CoverActivity? = null
         private const val HOLD_MS = 220L
         private const val DOUBLE_TAP_MS = 300L
+        private const val LOCK_AFTER_MS = 3 * 60_000L
         private const val CAMERA_IDLE_MS = 60_000L
         private const val DIM_AFTER_MS = 10 * 60_000L
     }

@@ -21,6 +21,10 @@ se změní na **gadget Muse**, který běží nonstop.
   hlasovou otázkou.
 - **Nonstop:** displej nezhasíná (po 10 minutách se ztlumí), po vypnutí
   tlačítkem se avatar za pár sekund vrátí, po restartu se aplikace spustí sama.
+- **Jen pro tebe:** když je telefon zamčený, avatar dál svítí, ale mluvení,
+  kamera, menu ani text odpovědí nejdou a nic se nečte nahlas. Ťuknutí nabídne
+  odemčení PINem nebo otiskem. Protože talisman drží displej zapnutý, zamyká
+  telefon sám: po stisku bočního tlačítka a po 3 minutách nečinnosti.
 - **Widget pro vnější displej** jako záloha, když obrazovku převezme Samsung.
 - **Příkazy pro Muse:** Muse vidí zařízení „Flip Charm“ a může sám:
 

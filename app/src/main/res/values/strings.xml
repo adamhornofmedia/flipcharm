@@ -44,4 +44,6 @@
     <string name="pairing_expired">Pairing timed out</string>
     <string name="paired_connecting">Paired ✓ connecting…</string>
     <string name="bt_off">Bluetooth is off</string>
+    <string name="locked">🔒 Locked · tap to unlock</string>
+    <string name="lock_admin">Locks the phone after a few idle minutes, since the charm keeps the screen on.</string>
 </resources>

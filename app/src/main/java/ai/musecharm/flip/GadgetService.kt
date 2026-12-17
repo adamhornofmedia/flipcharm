@@ -56,7 +56,7 @@ class GadgetService : Service() {
         applyAlwaysOn()
         CharmBus.listen(widgetSync)
         registerReceiver(screenReceiver, android.content.IntentFilter().apply {
-            addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_USER_PRESENT)
         })
 
         // Google's engine has neural Czech voices; Samsung's often has no Czech pack at all.
@@ -122,7 +122,7 @@ class GadgetService : Service() {
     // -- Speech ----------------------------------------------------------------
 
     fun speak(text: String) {
-        if (!ttsReady || !Prefs.voice(this)) return
+        if (!ttsReady || !Prefs.voice(this) || LockGuard.locked(this)) return
         CharmBus.update { it.copy(mood = Mood.SPEAKING) }
         val id = "r" + System.nanoTime()
         tts?.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
@@ -140,7 +140,7 @@ class GadgetService : Service() {
 
     /** Play Muse's own voice for a reply; falls back to Google TTS reading [text]. */
     fun playMuse(path: String, text: String) {
-        if (!Prefs.voice(this)) return
+        if (!Prefs.voice(this) || LockGuard.locked(this)) return
         stopSpeaking()
         try {
             player = android.media.MediaPlayer().apply {
@@ -247,17 +247,24 @@ class GadgetService : Service() {
         }
     }
 
+    /** Lock state changed: redraw (hides or shows replies and controls), refresh the widget. */
+    private fun relock() = CharmBus.update { it.copy() }
+
     private val backOn = Runnable { if (Prefs.alwaysOn(this)) { applyAlwaysOn(); showCoverUi(-1) } }
 
     private val screenReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             when (i.action) {
                 Intent.ACTION_SCREEN_OFF -> {
+                    // The system locks only some seconds after the screen goes off, and the charm
+                    // lights it again sooner: lock right away so the phone really is locked.
+                    stopSpeaking(); LockGuard.lockNow(this@GadgetService); relock()
                     // The wake lock is dropped by the system on power key; take it again shortly.
                     screenLock?.release(); screenLock = null
                     main.removeCallbacks(backOn); main.postDelayed(backOn, SCREEN_BACK_MS)
                 }
-                Intent.ACTION_SCREEN_ON -> main.postDelayed({ showCoverUi(-1) }, 400)
+                Intent.ACTION_SCREEN_ON -> main.postDelayed({ showCoverUi(-1); relock() }, 400)
+                Intent.ACTION_USER_PRESENT -> relock()
             }
         }
     }

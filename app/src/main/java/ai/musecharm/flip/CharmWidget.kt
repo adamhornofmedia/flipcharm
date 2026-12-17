@@ -32,7 +32,9 @@ class CharmWidget : AppWidgetProvider() {
                 Mood.PAIRING -> ctx.getString(R.string.pairing)
                 Mood.IDLE -> s.status.ifBlank { ctx.getString(R.string.connected) }
             }
-            val text = s.text.ifBlank { ctx.getString(R.string.tap_to_ask) }
+            // Locked: the widget sits on the lock screen, so no reply text there.
+            val text = if (LockGuard.locked(ctx)) ctx.getString(R.string.locked)
+                       else s.text.ifBlank { ctx.getString(R.string.tap_to_ask) }
             val key = "$status|$text|${s.avatar}"
             if (key == lastKey && !force) return
             lastKey = key

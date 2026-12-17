@@ -44,4 +44,6 @@
     <string name="pairing_expired">Párování vypršelo</string>
     <string name="paired_connecting">Spárováno ✓ připojuji…</string>
     <string name="bt_off">Bluetooth je vypnutý</string>
+    <string name="locked">🔒 Zamčeno · ťukni a odemkni</string>
+    <string name="lock_admin">Zamkne telefon po pár minutách nečinnosti, protože talisman drží displej zapnutý.</string>
 </resources>

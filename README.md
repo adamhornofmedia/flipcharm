@@ -23,6 +23,10 @@ English, or in Czech on a Czech phone.
   with your spoken question.
 - **24/7:** the screen stays on (dims after 10 minutes), the avatar comes back a
   few seconds after the power key, and the app starts by itself after a reboot.
+- **Only for you:** while the phone is locked the avatar still shows, but talking,
+  the camera, the menu and reply text are off and nothing is read aloud. A tap
+  brings up the PIN/fingerprint prompt. Since the charm keeps the screen on, it
+  locks the phone itself on the power key and after 3 idle minutes.
 - **Cover screen widget** as a fallback when Samsung's cover home takes over.
 - **Commands for Muse:** Muse sees a "Flip Charm" device and can, on its own:
 

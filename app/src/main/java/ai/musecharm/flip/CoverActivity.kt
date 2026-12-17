@@ -44,6 +44,9 @@ class CoverActivity : androidx.activity.ComponentActivity() {
     private lateinit var hint: TextView
     private lateinit var menu: View
     private lateinit var bars: LevelBars
+    private lateinit var typeRow: View
+    private lateinit var typeField: EditText
+    private lateinit var keys: TextView
     private lateinit var stage: FrameLayout
     private var thinkingSince = 0L
     private var lastCheer = -1
@@ -178,6 +181,48 @@ class CoverActivity : androidx.activity.ComponentActivity() {
         }
         root.addView(gear, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END))
+
+        // Keyboard mode: type a question instead of saying it (quiet places).
+        keys = TextView(this).apply {
+            text = "⌨"; textSize = 22f; setTextColor(0xFF6E6862.toInt())
+            setPadding(dp(14f), dp(6f), dp(14f), dp(14f))
+            setOnClickListener {
+                if (LockGuard.locked(this@CoverActivity)) LockGuard.askUnlock(this@CoverActivity) else openTyping()
+            }
+        }
+        root.addView(keys, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START))
+        typeField = EditText(this).apply {
+            hint = getString(R.string.type_hint); textSize = 17f
+            setTextColor(Color.WHITE); setHintTextColor(0xFF6E6862.toInt())
+            background = null; maxLines = 3
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND
+            setHorizontallyScrolling(false)
+            setOnEditorActionListener { _, action, _ ->
+                if (action == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) { sendTyped(); true } else false
+            }
+        }
+        val send = TextView(this).apply {
+            text = "➤"; textSize = 22f; setTextColor(0xFFFFB347.toInt()); gravity = Gravity.CENTER
+            setPadding(dp(12f), 0, dp(12f), 0)
+            setOnClickListener { sendTyped() }
+        }
+        typeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            setPadding(dp(16f), dp(4f), dp(4f), dp(4f))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFF26221E.toInt()); cornerRadius = dp(22f).toFloat()
+            }
+            addView(typeField, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(send, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+        root.addView(typeRow, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP).apply {
+            // At the top: the cover screen's keyboard covers the lower two thirds.
+            leftMargin = dp(12f); rightMargin = dp(12f); topMargin = dp(40f)
+        })
 
         menu = ScrollView(this).apply {
             setBackgroundColor(0xF5000000.toInt()); visibility = View.GONE; isClickable = true
@@ -343,6 +388,7 @@ class CoverActivity : androidx.activity.ComponentActivity() {
         val locked = LockGuard.locked(this)
         shownLocked = locked
         if (locked) {
+            if (::typeRow.isInitialized && typeRow.visibility == View.VISIBLE) closeTyping()
             if (menu.visibility == View.VISIBLE) toggleMenu(false)
             if (::camera.isInitialized && camera.active) closeCamera()
         }
@@ -371,7 +417,9 @@ class CoverActivity : androidx.activity.ComponentActivity() {
         }
         emoji.text = s.emoji
         emoji.visibility = if (s.emoji.isEmpty()) View.GONE else View.VISIBLE
-        hint.visibility = if (s.mood == Mood.IDLE && !recording && !locked) View.VISIBLE else View.INVISIBLE
+        val typing = ::typeRow.isInitialized && typeRow.visibility == View.VISIBLE
+        hint.visibility = if (s.mood == Mood.IDLE && !recording && !locked && !typing) View.VISIBLE else View.INVISIBLE
+        if (::keys.isInitialized) keys.alpha = if (locked) 0.35f else 1f
         lastTouch = System.currentTimeMillis()
         applyDim(0f)
     }
@@ -410,6 +458,10 @@ class CoverActivity : androidx.activity.ComponentActivity() {
     private fun onCharmTouch(e: MotionEvent) {
         lastTouch = System.currentTimeMillis()
         applyDim(0f)
+        if (typeRow.visibility == View.VISIBLE) {      // a tap on the avatar puts the keyboard away
+            if (e.actionMasked == MotionEvent.ACTION_UP) closeTyping()
+            return
+        }
         if (LockGuard.locked(this)) {
             // Locked: nothing to use, only ask the owner to unlock.
             main.removeCallbacks(startHold)
@@ -541,22 +593,50 @@ class CoverActivity : androidx.activity.ComponentActivity() {
         ask { voice -> CharmApp.bridge().callAttr("ask_voice", wav, voice) }
     }
 
+    // -- Keyboard mode ---------------------------------------------------------
+
+    private fun openTyping() {
+        GadgetService.instance?.stopSpeaking()
+        typeRow.visibility = View.VISIBLE
+        hint.visibility = View.INVISIBLE
+        typeField.requestFocus()
+        getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+            ?.showSoftInput(typeField, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+        lastTouch = System.currentTimeMillis()
+    }
+
+    private fun closeTyping() {
+        getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+            ?.hideSoftInputFromWindow(typeField.windowToken, 0)
+        typeField.clearFocus()
+        typeRow.visibility = View.GONE
+    }
+
+    /** A typed question is answered on screen only: typing means a quiet place. */
+    private fun sendTyped() {
+        val text = typeField.text.toString().trim()
+        typeField.setText("")
+        closeTyping()
+        if (text.isEmpty()) return
+        ask(speakReply = false) { voice -> CharmApp.bridge().callAttr("ask_text", text, voice) }
+    }
+
     /** Send something to Muse off the main thread, then show and speak the answer. */
-    private fun ask(call: (Boolean) -> com.chaquo.python.PyObject) {
+    private fun ask(speakReply: Boolean = true, call: (Boolean) -> com.chaquo.python.PyObject) {
         if (!CharmBus.online) {
             CharmBus.update { it.copy(text = getString(R.string.not_connected), emoji = "") }
             return
         }
         CharmBus.update { it.copy(mood = Mood.THINKING, text = "", emoji = "") }
         asker.execute {
-            val museVoice = Prefs.voice(this) && Prefs.museVoice(this)
+            val museVoice = speakReply && Prefs.voice(this) && Prefs.museVoice(this)
             val result = runCatching { JSONObject(call(museVoice).toString()) }
                 .getOrElse { JSONObject().put("ok", false).put("error", it.message) }
             val text = result.optString("reply", "")
             if (result.optBoolean("ok") && text.isNotBlank()) {
                 CharmBus.update { it.copy(mood = Mood.IDLE, text = text) }
                 val audio = result.optString("audio", "")
-                main.post {
+                if (speakReply) main.post {
                     val svc = GadgetService.instance
                     if (audio.isNotEmpty()) svc?.playMuse(audio, text) else svc?.speak(text)
                 }

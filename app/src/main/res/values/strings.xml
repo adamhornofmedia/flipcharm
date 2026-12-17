@@ -49,6 +49,7 @@
     <string name="new_chat">New conversation</string>
     <string name="new_chat_done">New conversation started</string>
     <string name="settings">Settings</string>
+    <string name="type_hint">Type a question…</string>
     <string name="locked">🔒 Locked · tap to unlock</string>
     <string name="lock_admin">Locks the phone after a few idle minutes, since the charm keeps the screen on.</string>
 </resources>

@@ -49,6 +49,7 @@
     <string name="new_chat">Nová konverzace</string>
     <string name="new_chat_done">Začala nová konverzace</string>
     <string name="settings">Nastavení</string>
+    <string name="type_hint">Napiš otázku…</string>
     <string name="locked">🔒 Zamčeno · ťukni a odemkni</string>
     <string name="lock_admin">Zamkne telefon po pár minutách nečinnosti, protože talisman drží displej zapnutý.</string>
 </resources>

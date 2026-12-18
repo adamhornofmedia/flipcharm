@@ -34,6 +34,13 @@ se změní na **gadget Muse**, který běží nonstop.
 - **V noci potichu:** v tichých hodinách (výchozí 23–7, ⚙) nic nemluví nahlas
   a displej po minutě skoro zčerná. Položený displejem dolů hned zčerná a
   ztichne, zvednutí ztlumený displej probudí.
+- **Režim launcheru:** když talismana z vnějšího displeje cokoli odsune
+  (tlačítko Domů, domovská obrazovka Samsungu, přejetí), zhruba do vteřiny se
+  vrátí. Vypneš ho v ⚙. Samsung si domovskou obrazovku vnějšího displeje drží
+  pro sebe a otevřít tam aplikaci dovolí jen uživateli shell. `install.sh` proto
+  zapne malou službu přístupnosti (nečte obsah obrazovky, vidí jen, která
+  aplikace je navrchu) a spustí drobný pomocný skript, který běží jako shell.
+  Pomocník skončí při restartu telefonu, potom znovu spusť `./install.sh`.
 - **Tlačítko pro snížení hlasitosti:** podržením mluvíš, krátký stisk zastaví
   odpověď.
 - **Časovače:** spustí ho Muse (`charm.timer`), nebo v ⚙ 25minutový časovač
@@ -88,8 +95,7 @@ Sestav aplikaci (níže) a spusť:
 Skript nainstaluje aplikaci, udělí oprávnění (mikrofon, kamera, Bluetooth,
 spouštění na pozadí), vypne pro ni úsporu baterie a spustí ji na vnějším
 displeji. Token vložíš v aplikaci přes **⚙ → Uložit token** (např. ze schránky),
-nebo ho předáš skriptu: `./install.sh mgst_…`. S `AS_HOME=1 ./install.sh` se talisman
-navíc nastaví jako launcher telefonu, takže ho tlačítko Domů vrátí.
+nebo ho předáš skriptu: `./install.sh mgst_…`.
 
 ## Párování
 
@@ -126,6 +132,11 @@ Widget přidáš v Nastavení → Displej krytu → Widgety → Muse Charm.
   `ClipPlayer` (animace přes OpenGL s odstraněním bílého pozadí),
   `CameraMode` (CameraX), `GadgetService` (služba nonstop, TTS, hlídání
   displeje), `BleSetupServer` (GATT server pro párování), `CharmWidget`.
+
+- `CoverGuard` (služba přístupnosti) a `charm-helper.sh` (běží jako uživatel
+  shell a na požádání aplikace otevře talismana na vnějším displeji): režim
+  launcheru. Nápad dělat jako shell to, co Samsung aplikacím zakazuje, je z
+  [flip-ctl](https://github.com/RakinRkz/flip-ctl).
 
 ## Sestavení
 

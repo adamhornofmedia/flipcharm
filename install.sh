@@ -4,7 +4,6 @@
 #   ./install.sh                  # instalace + spuštění
 #   ./install.sh mgst_…           # totéž, uloží token SDK a rovnou otevře párování
 #   COVER_DISPLAY=0 ./install.sh  # když se UI neobjeví na vnějším displeji, zkus jiné číslo displeje
-#   AS_HOME=1 ./install.sh        # nastaví Muse Charm jako launcher (domovskou aplikaci) telefonu
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -30,16 +29,25 @@ adb shell cmd deviceidle whitelist +$PKG >/dev/null
 adb shell dpm set-active-admin ai.musecharm.flip/.LockAdmin >/dev/null 2>&1 || true
 adb shell cmd appops set $PKG RUN_ANY_IN_BACKGROUND allow || true
 
-# Volitelně jako launcher: tlačítko Domů a gesto zpět vrátí talisman, nic jiného displej nezabere.
-if [ "${AS_HOME:-0}" = "1" ]; then
-  adb shell cmd package set-home-activity $PKG/.CoverActivity >/dev/null && echo "Nastaveno jako launcher."
-fi
-
 # Vnější displej: Samsung ho hlásí jako druhý vestavěný displej (obvykle 1).
 DISPLAY_ID="${COVER_DISPLAY:-}"
 if [ -z "$DISPLAY_ID" ]; then
   if adb shell dumpsys display | grep -qE 'mDisplayId=1\b'; then DISPLAY_ID=1; else DISPLAY_ID=0; fi
 fi
+# Režim launcheru: služba přístupnosti pozná, že vnější displej převzal Samsung, a pomocník
+# běžící jako shell (jen ten smí otevřít aplikaci na vnějším displeji) vrátí talismana.
+adb shell appops set $PKG ACCESS_RESTRICTED_SETTINGS allow >/dev/null 2>&1 || true
+A11Y=$(adb shell settings get secure enabled_accessibility_services | tr -d '\r')
+case "$A11Y" in
+  *"$PKG/"*) ;;
+  null|"") adb shell settings put secure enabled_accessibility_services "$PKG/$PKG.CoverGuard" ;;
+  *) adb shell settings put secure enabled_accessibility_services "$A11Y:$PKG/$PKG.CoverGuard" ;;
+esac
+adb shell settings put secure accessibility_enabled 1
+adb push charm-helper.sh /data/local/tmp/charm-helper.sh >/dev/null
+adb shell 'p=$(cat /data/local/tmp/charm-helper.pid 2>/dev/null); [ -n "$p" ] && kill "$p" 2>/dev/null; true'
+adb shell "nohup setsid sh /data/local/tmp/charm-helper.sh $DISPLAY_ID >/dev/null 2>&1 &"
+
 echo "Spouštím na displeji $DISPLAY_ID…"
 
 EXTRAS=()

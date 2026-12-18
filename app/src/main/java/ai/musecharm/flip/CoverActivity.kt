@@ -137,6 +137,7 @@ class CoverActivity : androidx.activity.ComponentActivity(), SensorEventListener
         CharmBus.unlisten(listener)
         CharmBus.activityHiddenSince = System.currentTimeMillis()
         if (recording) stopTalking(send = false)
+        if (!isChangingConfigurations && !isFinishing) GadgetService.instance?.onCharmHidden()
         super.onStop()
     }
 
@@ -371,6 +372,11 @@ class CoverActivity : androidx.activity.ComponentActivity(), SensorEventListener
             Prefs.setMuseAvatar(this@CoverActivity, on)
             b.text = if (on) getString(R.string.avatar_muse) else getString(R.string.avatar_charm)
             render(CharmBus.state)
+        }
+        button(if (Prefs.stayOnTop(this@CoverActivity)) getString(R.string.launcher_on) else getString(R.string.launcher_off)) { b ->
+            val on = !Prefs.stayOnTop(this@CoverActivity)
+            Prefs.setStayOnTop(this@CoverActivity, on)
+            b.text = if (on) getString(R.string.launcher_on) else getString(R.string.launcher_off)
         }
         fun quietLabel(): String {
             val from = Prefs.quietFrom(this@CoverActivity)

@@ -79,4 +79,7 @@
     <string name="diag_line">v%1$s · %2$s · 🔋 %3$s · %4$s °C · %5$s</string>
     <string name="recent">Recent messages</string>
     <string name="recent_empty">Nothing yet</string>
+    <string name="launcher_on">Launcher: always back on top</string>
+    <string name="launcher_off">Launcher: Samsung may take over</string>
+    <string name="guard_desc">Keeps the charm on the cover screen: when Samsung\'s cover home or another app takes the screen, the charm comes back. Reads no screen content.</string>
 </resources>

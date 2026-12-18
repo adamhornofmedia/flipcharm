@@ -466,6 +466,17 @@ class GadgetService : Service() {
         }
     }
 
+    private val comeBack = Runnable {
+        if (getSystemService(PowerManager::class.java).isInteractive &&
+            CharmBus.activityHiddenSince >= CharmBus.activityVisibleSince) requestComeBack(this)
+    }
+
+    /** The charm left the screen (Home, Samsung's cover home, another app): in launcher mode, return. */
+    fun onCharmHidden() {
+        main.removeCallbacks(comeBack)
+        if (Prefs.stayOnTop(this)) main.postDelayed(comeBack, COME_BACK_MS)
+    }
+
     fun wakeScreen() {
         val pm = getSystemService(PowerManager::class.java)
         if (!pm.isInteractive) showCoverUi(-1)
@@ -484,6 +495,9 @@ class GadgetService : Service() {
             main.postDelayed({ showCoverUi(id) }, 350)
             return
         }
+        // Samsung drops our own request for the cover display; the shell helper's isn't dropped.
+        if (displayId < 0 && helperAlive(this) &&
+            runCatching { java.io.File(getExternalFilesDir(null), "come_back").writeText("1") }.isSuccess) return
         val intent = Intent(this, CoverActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
         val opts = ActivityOptions.makeBasic()
@@ -524,6 +538,7 @@ class GadgetService : Service() {
         private const val SCREEN_BACK_MS = 3_000L
         private const val PAIRING_WINDOW_MS = 600_000L
         private const val CLOCK_MS = 30_000L
+        private const val COME_BACK_MS = 300L
         private const val LOW_BATTERY = 15
         private const val HOT_C = 43f
         private const val HOT_REPEAT_MS = 60 * 60_000L
@@ -531,6 +546,24 @@ class GadgetService : Service() {
         const val BREAK_MIN = 5
 
         @Volatile var instance: GadgetService? = null
+
+        /**
+         * Ask the cover helper to put the charm back on the cover screen. Samsung lets only the
+         * shell user open an app there from the background, so install.sh leaves a tiny script
+         * running as shell (charm-helper.sh) that watches for this file. Without the helper,
+         * the old way is tried (works only while the app may start activities itself).
+         */
+        fun requestComeBack(ctx: Context) {
+            val dir = ctx.getExternalFilesDir(null)
+            val ok = dir != null && runCatching { java.io.File(dir, "come_back").writeText("${System.currentTimeMillis()}") }.isSuccess
+            if (!ok || !helperAlive(ctx)) instance?.showCoverUi(-1)
+        }
+
+        /** The helper touches this file every few seconds while it runs. */
+        fun helperAlive(ctx: Context): Boolean {
+            val beat = ctx.getExternalFilesDir(null)?.let { java.io.File(it, "helper_alive") } ?: return false
+            return beat.exists() && System.currentTimeMillis() - beat.lastModified() < 15_000
+        }
 
         fun start(ctx: Context, action: String? = null) {
             val i = Intent(ctx, GadgetService::class.java)
@@ -564,6 +597,9 @@ object Prefs {
     fun alwaysOn(ctx: Context) = p(ctx).getBoolean("always_on", true)
     fun setAlwaysOn(ctx: Context, on: Boolean) = p(ctx).edit().putBoolean("always_on", on).apply()
     fun setVoice(ctx: Context, on: Boolean) = p(ctx).edit().putBoolean("voice", on).apply()
+    /** Launcher mode: whatever pushes the charm off the cover screen, it comes right back. */
+    fun stayOnTop(ctx: Context) = p(ctx).getBoolean("stay_on_top", true)
+    fun setStayOnTop(ctx: Context, on: Boolean) = p(ctx).edit().putBoolean("stay_on_top", on).apply()
 
     /** Quiet hours: from..to (hours, may wrap midnight); from = -1 means off. */
     fun quietFrom(ctx: Context) = p(ctx).getInt("quiet_from", 23)

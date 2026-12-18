@@ -36,6 +36,8 @@ Rule for every new feature: *does it make it feel more like someone lives on the
 
 ## Big (weeks, think twice)
 
+- [ ] **Launcher mode after a restart without a computer:** start `charm-helper.sh` through Shizuku (as flip-ctl does), so it survives a reboot.
+
 - [ ] **Wake word:** only on the charger, light offline model. Battery, privacy and false triggers are real issues; physical buttons first.
 - [ ] **Home Assistant webhook:** a local endpoint for messages on the screen (laundry done, doorbell, room temperature). LAN only, with a token.
 - [ ] **Notification mirroring:** only selected notifications, read and summarized by Muse. Strict source selection, or it becomes a second noisy phone.

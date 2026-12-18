@@ -36,6 +36,13 @@ English, or in Czech on a Czech phone.
 - **Quiet at night:** during quiet hours (23–7 by default, ⚙) nothing is spoken
   aloud and the screen goes almost black after a minute. Face down, it goes
   black and silent at once; picking it up wakes a dimmed screen.
+- **Launcher mode:** whatever pushes the charm off the cover screen (Home,
+  Samsung's cover home, a swipe), it comes back within about a second. ⚙
+  switches it off. Samsung keeps the cover screen's home for itself and lets
+  only the shell user open an app there, so `install.sh` enables a small
+  accessibility service (it reads no screen content, it only sees which app is
+  on top) and starts a tiny helper script running as the shell user. The
+  helper stops when the phone restarts: run `./install.sh` again afterwards.
 - **Volume-down key:** hold to talk, a short press stops the reply.
 - **Timers:** Muse can start one (`charm.timer`), or start a 25-minute focus
   timer with a break in ⚙. Hold the digits to cancel.
@@ -91,8 +98,7 @@ Build the app (below) and run:
 The script installs the app, grants its permissions (microphone, camera,
 Bluetooth, background starts), exempts it from battery optimization and starts it
 on the cover screen. Enter the token in the app through **⚙ → Save token**, for example from the clipboard, or pass it to the script:
-`./install.sh mgst_…`. With `AS_HOME=1 ./install.sh` the charm also becomes
-the phone's home app, so the Home button brings it back.
+`./install.sh mgst_…`.
 
 ## Pairing
 
@@ -131,6 +137,11 @@ Add the widget in Settings → Cover screen → Widgets → Muse Charm.
   `ClipPlayer` (OpenGL clip playback with white-background removal),
   `CameraMode` (CameraX), `GadgetService` (24/7 service, TTS, keeping the screen
   up), `BleSetupServer` (GATT server for pairing), `CharmWidget`.
+
+- `CoverGuard` (accessibility service) and `charm-helper.sh` (runs as the
+  shell user, opens the charm on the cover display when the app asks): the
+  launcher mode. The idea of doing as the shell user what Samsung forbids apps
+  comes from [flip-ctl](https://github.com/RakinRkz/flip-ctl).
 
 ## Build
 

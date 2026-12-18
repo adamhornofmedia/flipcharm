@@ -79,4 +79,7 @@
     <string name="diag_line">v%1$s · %2$s · 🔋 %3$s · %4$s °C · %5$s</string>
     <string name="recent">Poslední zprávy</string>
     <string name="recent_empty">Zatím nic</string>
+    <string name="launcher_on">Launcher: vždy zpátky navrch</string>
+    <string name="launcher_off">Launcher: Samsung může převzít</string>
+    <string name="guard_desc">Drží talismana na vnějším displeji: když obrazovku převezme domovská obrazovka Samsungu nebo jiná aplikace, talisman se vrátí. Nečte obsah obrazovky.</string>
 </resources>

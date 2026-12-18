@@ -34,19 +34,11 @@ DISPLAY_ID="${COVER_DISPLAY:-}"
 if [ -z "$DISPLAY_ID" ]; then
   if adb shell dumpsys display | grep -qE 'mDisplayId=1\b'; then DISPLAY_ID=1; else DISPLAY_ID=0; fi
 fi
-# Režim launcheru: služba přístupnosti pozná, že vnější displej převzal Samsung, a pomocník
-# běžící jako shell (jen ten smí otevřít aplikaci na vnějším displeji) vrátí talismana.
+# Režim launcheru: Samsung pustí na vnější displej jen aplikace ze seznamu Good Lock MultiStar.
+# S tímhle oprávněním (přežije restart) se do něj aplikace zapíše sama a sama si zapne
+# službu přístupnosti, která ji vrací, když displej převezme domovská obrazovka Samsungu.
+adb shell pm grant $PKG android.permission.WRITE_SECURE_SETTINGS
 adb shell appops set $PKG ACCESS_RESTRICTED_SETTINGS allow >/dev/null 2>&1 || true
-A11Y=$(adb shell settings get secure enabled_accessibility_services | tr -d '\r')
-case "$A11Y" in
-  *"$PKG/"*) ;;
-  null|"") adb shell settings put secure enabled_accessibility_services "$PKG/$PKG.CoverGuard" ;;
-  *) adb shell settings put secure enabled_accessibility_services "$A11Y:$PKG/$PKG.CoverGuard" ;;
-esac
-adb shell settings put secure accessibility_enabled 1
-adb push charm-helper.sh /data/local/tmp/charm-helper.sh >/dev/null
-adb shell 'p=$(cat /data/local/tmp/charm-helper.pid 2>/dev/null); [ -n "$p" ] && kill "$p" 2>/dev/null; true'
-adb shell "nohup setsid sh /data/local/tmp/charm-helper.sh $DISPLAY_ID >/dev/null 2>&1 &"
 
 echo "Spouštím na displeji $DISPLAY_ID…"
 

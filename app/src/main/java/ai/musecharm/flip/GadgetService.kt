@@ -65,6 +65,8 @@ class GadgetService : Service() {
             setReferenceCounted(false); acquire()
         }
         applyAlwaysOn()
+        CoverAccess.ensure(this)
+        CoverAccess.watch(this)
         CharmBus.listen(widgetSync)
         registerReceiver(screenReceiver, android.content.IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_USER_PRESENT)
@@ -473,6 +475,7 @@ class GadgetService : Service() {
 
     /** The charm left the screen (Home, Samsung's cover home, another app): in launcher mode, return. */
     fun onCharmHidden() {
+        Log.i(TAG, "charm hidden, launcher mode=${Prefs.stayOnTop(this)}")
         main.removeCallbacks(comeBack)
         if (Prefs.stayOnTop(this)) main.postDelayed(comeBack, COME_BACK_MS)
     }
@@ -495,9 +498,6 @@ class GadgetService : Service() {
             main.postDelayed({ showCoverUi(id) }, 350)
             return
         }
-        // Samsung drops our own request for the cover display; the shell helper's isn't dropped.
-        if (displayId < 0 && helperAlive(this) &&
-            runCatching { java.io.File(getExternalFilesDir(null), "come_back").writeText("1") }.isSuccess) return
         val intent = Intent(this, CoverActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
         val opts = ActivityOptions.makeBasic()
@@ -547,22 +547,10 @@ class GadgetService : Service() {
 
         @Volatile var instance: GadgetService? = null
 
-        /**
-         * Ask the cover helper to put the charm back on the cover screen. Samsung lets only the
-         * shell user open an app there from the background, so install.sh leaves a tiny script
-         * running as shell (charm-helper.sh) that watches for this file. Without the helper,
-         * the old way is tried (works only while the app may start activities itself).
-         */
+        /** Put the charm back on the cover screen: from the accessibility service if it runs, else from here. */
         fun requestComeBack(ctx: Context) {
-            val dir = ctx.getExternalFilesDir(null)
-            val ok = dir != null && runCatching { java.io.File(dir, "come_back").writeText("${System.currentTimeMillis()}") }.isSuccess
-            if (!ok || !helperAlive(ctx)) instance?.showCoverUi(-1)
-        }
-
-        /** The helper touches this file every few seconds while it runs. */
-        fun helperAlive(ctx: Context): Boolean {
-            val beat = ctx.getExternalFilesDir(null)?.let { java.io.File(it, "helper_alive") } ?: return false
-            return beat.exists() && System.currentTimeMillis() - beat.lastModified() < 15_000
+            Log.i(TAG, "come back: guard=${CoverGuard.instance != null} cover=${coverDisplayId(ctx)}")
+            CoverGuard.instance?.launch() ?: instance?.showCoverUi(-1)
         }
 
         fun start(ctx: Context, action: String? = null) {
@@ -574,12 +562,15 @@ class GadgetService : Service() {
         /** The Flex Window: the smallest display that isn't the main one, if the phone reports one. */
         fun coverDisplayId(ctx: Context): Int? {
             val dm = ctx.getSystemService(DisplayManager::class.java)
-            return dm.displays
+            val listed = dm.displays
                 .filter { it.displayId != android.view.Display.DEFAULT_DISPLAY && it.isValid }
                 .minByOrNull { d ->
                     val m = android.util.DisplayMetrics().also { @Suppress("DEPRECATION") d.getRealMetrics(it) }
                     m.widthPixels * m.heightPixels
                 }?.displayId
+            // Folded, Samsung often leaves the cover display out of the list apps see:
+            // then the display the charm was last seen on, else the Flip's usual 1.
+            return listed ?: Prefs.coverDisplay(ctx)
         }
     }
 }
@@ -597,6 +588,9 @@ object Prefs {
     fun alwaysOn(ctx: Context) = p(ctx).getBoolean("always_on", true)
     fun setAlwaysOn(ctx: Context, on: Boolean) = p(ctx).edit().putBoolean("always_on", on).apply()
     fun setVoice(ctx: Context, on: Boolean) = p(ctx).edit().putBoolean("voice", on).apply()
+    /** The display the charm was last seen on the cover screen (Samsung doesn't always list it). */
+    fun coverDisplay(ctx: Context) = p(ctx).getInt("cover_display", 1)
+    fun setCoverDisplay(ctx: Context, id: Int) { if (id != coverDisplay(ctx)) p(ctx).edit().putInt("cover_display", id).apply() }
     /** Launcher mode: whatever pushes the charm off the cover screen, it comes right back. */
     fun stayOnTop(ctx: Context) = p(ctx).getBoolean("stay_on_top", true)
     fun setStayOnTop(ctx: Context, on: Boolean) = p(ctx).edit().putBoolean("stay_on_top", on).apply()

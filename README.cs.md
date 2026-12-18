@@ -37,10 +37,11 @@ se změní na **gadget Muse**, který běží nonstop.
 - **Režim launcheru:** když talismana z vnějšího displeje cokoli odsune
   (tlačítko Domů, domovská obrazovka Samsungu, přejetí), zhruba do vteřiny se
   vrátí. Vypneš ho v ⚙. Samsung si domovskou obrazovku vnějšího displeje drží
-  pro sebe a otevřít tam aplikaci dovolí jen uživateli shell. `install.sh` proto
-  zapne malou službu přístupnosti (nečte obsah obrazovky, vidí jen, která
-  aplikace je navrchu) a spustí drobný pomocný skript, který běží jako shell.
-  Pomocník skončí při restartu telefonu, potom znovu spusť `./install.sh`.
+  pro sebe a otevře tam jen aplikace ze seznamu Good Lock MultiStar.
+  `install.sh` dá aplikaci oprávnění zapisovat do zabezpečených nastavení
+  (jednou, přežije restart). Aplikace se pak do seznamu zapíše sama a zapne si
+  malou službu přístupnosti, která vidí, která aplikace je navrchu (obsah
+  obrazovky nečte).
 - **Tlačítko pro snížení hlasitosti:** podržením mluvíš, krátký stisk zastaví
   odpověď.
 - **Časovače:** spustí ho Muse (`charm.timer`), nebo v ⚙ 25minutový časovač
@@ -133,10 +134,10 @@ Widget přidáš v Nastavení → Displej krytu → Widgety → Muse Charm.
   `CameraMode` (CameraX), `GadgetService` (služba nonstop, TTS, hlídání
   displeje), `BleSetupServer` (GATT server pro párování), `CharmWidget`.
 
-- `CoverGuard` (služba přístupnosti) a `charm-helper.sh` (běží jako uživatel
-  shell a na požádání aplikace otevře talismana na vnějším displeji): režim
-  launcheru. Nápad dělat jako shell to, co Samsung aplikacím zakazuje, je z
-  [flip-ctl](https://github.com/RakinRkz/flip-ctl).
+- `CoverGuard` (služba přístupnosti) a `CoverAccess` (zapíše aplikaci do
+  seznamu pro vnější displej v zabezpečeném nastavení
+  `multistar_setting_repository`, trik z
+  [OpenCover](https://github.com/Shmubbier/OpenCover)): režim launcheru.
 
 ## Sestavení
 

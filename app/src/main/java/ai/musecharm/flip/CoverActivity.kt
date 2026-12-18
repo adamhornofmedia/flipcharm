@@ -122,6 +122,8 @@ class CoverActivity : androidx.activity.ComponentActivity(), SensorEventListener
         super.onStart()
         main.removeCallbacks(lockWatch); main.post(lockWatch)
         CharmBus.activityVisibleSince = System.currentTimeMillis()
+        // Remember the cover display: Samsung leaves it out of the display list while folded.
+        display?.displayId?.let { if (it != android.view.Display.DEFAULT_DISPLAY) Prefs.setCoverDisplay(this, it) }
         CharmBus.listen(listener)
         hideSystemBars()
         getSystemService(SensorManager::class.java)?.let { sm ->
@@ -376,6 +378,7 @@ class CoverActivity : androidx.activity.ComponentActivity(), SensorEventListener
         button(if (Prefs.stayOnTop(this@CoverActivity)) getString(R.string.launcher_on) else getString(R.string.launcher_off)) { b ->
             val on = !Prefs.stayOnTop(this@CoverActivity)
             Prefs.setStayOnTop(this@CoverActivity, on)
+            runCatching { CoverAccess.setGuard(this@CoverActivity, on) }
             b.text = if (on) getString(R.string.launcher_on) else getString(R.string.launcher_off)
         }
         fun quietLabel(): String {

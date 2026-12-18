@@ -28,6 +28,22 @@ se změní na **gadget Muse**, který běží nonstop.
   kamera, menu ani text odpovědí nejdou a nic se nečte nahlas. Ťuknutí nabídne
   odemčení PINem nebo otiskem. Protože talisman drží displej zapnutý, zamyká
   telefon sám: po stisku bočního tlačítka a po 3 minutách nečinnosti.
+- **Živý, i když se nic neděje:** vestavěný talisman se rozhlíží, mrká,
+  poskočí, večer je ospalý a zívá. Z nabíječky má radost, při slabé baterce je
+  unavený.
+- **V noci potichu:** v tichých hodinách (výchozí 23–7, ⚙) nic nemluví nahlas
+  a displej po minutě skoro zčerná. Položený displejem dolů hned zčerná a
+  ztichne, zvednutí ztlumený displej probudí.
+- **Tlačítko pro snížení hlasitosti:** podržením mluvíš, krátký stisk zastaví
+  odpověď.
+- **Časovače:** spustí ho Muse (`charm.timer`), nebo v ⚙ 25minutový časovač
+  soustředění s pauzou. Podržením číslic ho zrušíš.
+- **Ranní přehled** v čase, který zvolíš v ⚙: Muse popřeje dobré ráno a řekne
+  počasí a co tě dnes čeká.
+- **Poslední zprávy:** potáhni po avatarovi nahoru a přečteš si posledních pět.
+- **Diagnostika** v ⚙: verze, připojení, baterie a její teplota, síť,
+  testovací zpráva. Talisman taky upozorní, když se na nabíječce přehřívá
+  nebo když se nenabíjí.
 - **Widget pro vnější displej** jako záloha, když obrazovku převezme Samsung.
 - **Příkazy pro Muse:** Muse vidí zařízení „Flip Charm“ a může sám:
 
@@ -36,6 +52,10 @@ se změní na **gadget Muse**, který běží nonstop.
 | `charm.show` | ukáže na displeji krátkou zprávu (a emoji) |
 | `charm.say` | řekne větu nahlas a ukáže ji |
 | `charm.battery` | zjistí stav baterie a nabíjení |
+| `charm.mood` | na pár sekund ukáže výraz (radost, oslava, láska, údiv, smutek, ospalost) |
+| `charm.timer` | spustí na displeji odpočet, který na konci zazvoní |
+| `charm.brightness` | nastaví jas displeje |
+| `charm.dnd` | na pár minut ztiší telefon |
 
 Muse **nedostane** přístup k shellu ani k souborům telefonu.
 
@@ -68,7 +88,8 @@ Sestav aplikaci (níže) a spusť:
 Skript nainstaluje aplikaci, udělí oprávnění (mikrofon, kamera, Bluetooth,
 spouštění na pozadí), vypne pro ni úsporu baterie a spustí ji na vnějším
 displeji. Token vložíš v aplikaci přes **⚙ → Uložit token** (např. ze schránky),
-nebo ho předáš skriptu: `./install.sh mgst_…`.
+nebo ho předáš skriptu: `./install.sh mgst_…`. S `AS_HOME=1 ./install.sh` se talisman
+navíc nastaví jako launcher telefonu, takže ho tlačítko Domů vrátí.
 
 ## Párování
 
@@ -87,7 +108,9 @@ Párování se dá znovu otevřít přes **⚙ → Spárovat s Muse**.
 | podržet | nahrát otázku, puštěním odeslat |
 | ťuknout | zopakovat nebo zastavit odpověď |
 | 2× ťuknout | kamera (v ní: ťuknutí = „Co to je?“, podržení = vlastní otázka, 2× = zpět) |
-| ⚙ | párování, token, hlas, avatar, stále zapnutý displej |
+| potáhnout nahoru | poslední zprávy |
+| snížit hlasitost | podržet = mluvit, stisk = zastavit odpověď |
+| ⚙ | párování, token, hlas, avatar, stále zapnutý displej, tiché hodiny, ranní přehled, časovač soustředění, otázka k fotce, diagnostika |
 
 Widget přidáš v Nastavení → Displej krytu → Widgety → Muse Charm.
 

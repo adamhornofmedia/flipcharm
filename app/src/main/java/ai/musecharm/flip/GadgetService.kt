@@ -10,6 +10,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.hardware.display.DisplayManager
+import android.media.RingtoneManager
+import android.os.BatteryManager
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.net.wifi.WifiManager
 import android.os.Handler
 import android.os.IBinder
@@ -18,6 +22,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.util.Log
+import java.util.Calendar
 import java.util.Locale
 import java.util.concurrent.Executors
 
@@ -36,6 +41,12 @@ class GadgetService : Service() {
     private var ttsReady = false
     var ble: BleSetupServer? = null
         private set
+    /** The phone lies screen down: say nothing until it is turned back. */
+    @Volatile var faceDown = false
+    /** Battery temperature in °C (for diagnostics and the heat warning). */
+    @Volatile var batteryTemp = 0f
+        private set
+    private val briefer = Executors.newSingleThreadExecutor()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -57,6 +68,9 @@ class GadgetService : Service() {
         CharmBus.listen(widgetSync)
         registerReceiver(screenReceiver, android.content.IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_USER_PRESENT)
+        })
+        registerReceiver(batteryReceiver, android.content.IntentFilter().apply {
+            addAction(Intent.ACTION_BATTERY_CHANGED); addAction(Intent.ACTION_POWER_CONNECTED); addAction(Intent.ACTION_POWER_DISCONNECTED)
         })
 
         // Google's engine has neural Czech voices; Samsung's often has no Czech pack at all.
@@ -84,6 +98,7 @@ class GadgetService : Service() {
             }
         }
         main.postDelayed(watchdog, WATCHDOG_MS)
+        main.postDelayed(clock, CLOCK_MS)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -102,6 +117,7 @@ class GadgetService : Service() {
         wifiLock?.release()
         screenLock?.release()
         runCatching { unregisterReceiver(screenReceiver) }
+        runCatching { unregisterReceiver(batteryReceiver) }
         CharmBus.unlisten(widgetSync)
         instance = null
         super.onDestroy()
@@ -121,8 +137,15 @@ class GadgetService : Service() {
 
     // -- Speech ----------------------------------------------------------------
 
-    fun speak(text: String) {
-        if (!ttsReady || !Prefs.voice(this) || LockGuard.locked(this)) return
+    /**
+     * Read [text] aloud. Quiet hours, do-not-disturb and a face-down phone keep it silent unless
+     * the owner asked for it right now ([force]: a tap on the avatar). While locked nothing is read,
+     * except what the owner set up to be heard ([whenLocked]: the morning briefing, a timer's end).
+     */
+    fun speak(text: String, force: Boolean = false, whenLocked: Boolean = false) {
+        if (!ttsReady || !Prefs.voice(this)) return
+        if (LockGuard.locked(this) && !whenLocked) return
+        if (!force && (Prefs.quiet(this) || faceDown)) return
         CharmBus.update { it.copy(mood = Mood.SPEAKING) }
         val id = "r" + System.nanoTime()
         tts?.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
@@ -140,7 +163,7 @@ class GadgetService : Service() {
 
     /** Play Muse's own voice for a reply; falls back to Google TTS reading [text]. */
     fun playMuse(path: String, text: String) {
-        if (!Prefs.voice(this) || LockGuard.locked(this)) return
+        if (!Prefs.voice(this) || LockGuard.locked(this) || Prefs.quiet(this) || faceDown) return
         stopSpeaking()
         try {
             player = android.media.MediaPlayer().apply {
@@ -179,6 +202,156 @@ class GadgetService : Service() {
         t.setSpeechRate(1.05f)
         Log.i(TAG, "tts engine=${t.defaultEngine} voice=${best?.name} quality=${best?.quality} " +
             "network=${best?.isNetworkConnectionRequired} voices for ${lang.language}=${voices.size}")
+    }
+
+    // -- Battery: charger and low-battery reactions, heat and charging warnings -----
+
+    private var warnedLow = false
+    private var warnedHotAt = 0L
+    private var warnedNotCharging = false
+    private var pluggedSince = 0L
+
+    private val batteryReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            when (i.action) {
+                Intent.ACTION_POWER_CONNECTED -> {
+                    pluggedSince = System.currentTimeMillis(); warnedNotCharging = false
+                    CharmBus.react(Expression.HAPPY, 3_500)
+                }
+                Intent.ACTION_POWER_DISCONNECTED -> { pluggedSince = 0L; CharmBus.react(Expression.SURPRISED, 2_000) }
+                Intent.ACTION_BATTERY_CHANGED -> onBattery(i)
+            }
+        }
+    }
+
+    private fun onBattery(i: Intent) {
+        val level = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+        val pct = if (level >= 0 && scale > 0) level * 100 / scale else -1
+        val plugged = i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
+        val status = i.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+        batteryTemp = i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10f
+        val now = System.currentTimeMillis()
+        if (plugged && pluggedSince == 0L) pluggedSince = now
+        if (!plugged) pluggedSince = 0L
+
+        val low = !plugged && pct in 0..LOW_BATTERY
+        if (low && !warnedLow) {
+            warnedLow = true
+            val plea = getString(R.string.battery_low, pct)
+            CharmBus.update { it.copy(text = plea, emoji = "🪫") }
+            speak(plea)
+        }
+        if (plugged || pct > LOW_BATTERY + 5) warnedLow = false
+
+        if (plugged && batteryTemp >= HOT_C && now - warnedHotAt > HOT_REPEAT_MS) {
+            warnedHotAt = now
+            CharmBus.update { it.copy(text = getString(R.string.battery_hot, batteryTemp.toInt()), emoji = "🌡️") }
+            CharmBus.react(Expression.SURPRISED, 4_000)
+        }
+        // On the charger for a minute and still discharging: a bad cable or charger.
+        if (plugged && status == BatteryManager.BATTERY_STATUS_DISCHARGING && now - pluggedSince > 60_000 && !warnedNotCharging) {
+            warnedNotCharging = true
+            CharmBus.update { it.copy(text = getString(R.string.not_charging), emoji = "🔌") }
+        }
+
+        val s = CharmBus.state
+        if (s.battery != pct || s.charging != plugged || s.lowBattery != low) {
+            CharmBus.update { it.copy(battery = pct, charging = plugged, lowBattery = low) }
+        }
+    }
+
+    // -- Timer (charm.timer) and the focus timer -----------------------------------
+
+    /** 0 = a plain timer, 1 = focus (a break follows), 2 = the break. */
+    private var focusPhase = 0
+
+    fun startTimer(seconds: Int, label: String, phase: Int = 0) {
+        main.removeCallbacks(timerDone)
+        focusPhase = phase
+        if (seconds <= 0) {
+            CharmBus.update { it.copy(timerStart = 0L, timerEnd = 0L, timerLabel = "") }
+            return
+        }
+        val now = System.currentTimeMillis()
+        CharmBus.update { it.copy(timerStart = now, timerEnd = now + seconds * 1000L, timerLabel = label) }
+        main.postDelayed(timerDone, seconds * 1000L)
+    }
+
+    fun startFocus() = startTimer(FOCUS_MIN * 60, getString(R.string.focus_label), phase = 1)
+
+    private val timerDone = Runnable {
+        val label = CharmBus.state.timerLabel
+        val phase = focusPhase
+        CharmBus.update { it.copy(timerStart = 0L, timerEnd = 0L, timerLabel = "") }
+        val msg = when {
+            phase == 1 -> getString(R.string.focus_done, BREAK_MIN)
+            phase == 2 -> getString(R.string.break_done)
+            label.isBlank() -> getString(R.string.timer_done)
+            else -> getString(R.string.timer_done_label, label)
+        }
+        wakeScreen()
+        CharmBus.update { it.copy(text = msg, emoji = "⏰") }
+        CharmBus.react(if (phase == 1) Expression.CELEBRATE else Expression.SURPRISED, 5_000)
+        alert()
+        // A label can be personal: while locked only the plain "time's up" is heard.
+        val spoken = if (LockGuard.locked(this)) getString(R.string.timer_done) else msg
+        main.postDelayed({ speak(spoken, whenLocked = true) }, 1_200)
+        if (phase == 1) startTimer(BREAK_MIN * 60, getString(R.string.break_label), phase = 2)
+        else focusPhase = 0
+    }
+
+    private fun alert() {
+        runCatching {
+            getSystemService(Vibrator::class.java)?.vibrate(
+                VibrationEffect.createWaveform(longArrayOf(0, 180, 120, 180, 120, 320), -1))
+        }
+        if (!Prefs.quiet(this) && !faceDown) runCatching {
+            RingtoneManager.getRingtone(this, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))?.play()
+        }
+    }
+
+    // -- Morning briefing ----------------------------------------------------------
+
+    private val clock = object : Runnable {
+        override fun run() {
+            checkMorning()
+            main.postDelayed(this, CLOCK_MS)
+        }
+    }
+
+    private fun checkMorning() {
+        val at = Prefs.morningAt(this)
+        if (at < 0 || !CharmBus.online) return
+        val cal = Calendar.getInstance()
+        val minute = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+        val day = "${cal.get(Calendar.YEAR)}-${cal.get(Calendar.DAY_OF_YEAR)}"
+        // Up to 90 minutes late (offline at the time), once a day.
+        if (minute < at || minute > at + 90 || Prefs.morningDone(this) == day) return
+        Prefs.setMorningDone(this, day)
+        morningBriefing()
+    }
+
+    /** Ask Muse for a short spoken start of the day and read it aloud. */
+    fun morningBriefing() {
+        if (!CharmBus.online) return
+        wakeScreen()
+        CharmBus.update { it.copy(mood = Mood.THINKING, text = "", emoji = "") }
+        briefer.execute {
+            val result = runCatching {
+                org.json.JSONObject(CharmApp.bridge().callAttr("ask_text", getString(R.string.morning_prompt), false).toString())
+            }.getOrElse { org.json.JSONObject().put("ok", false) }
+            val text = result.optString("reply", "")
+            main.post {
+                if (result.optBoolean("ok") && text.isNotBlank()) {
+                    CharmBus.update { it.copy(mood = Mood.IDLE, text = text, emoji = "☀️") }
+                    CharmBus.react(Expression.HAPPY, 4_000)
+                    speak(text, whenLocked = true)
+                } else {
+                    CharmBus.update { it.copy(mood = if (CharmBus.online) Mood.IDLE else Mood.OFFLINE) }
+                }
+            }
+        }
     }
 
     // -- Pairing ---------------------------------------------------------------
@@ -350,6 +523,12 @@ class GadgetService : Service() {
         private const val RELAUNCH_AFTER_MS = 15_000L
         private const val SCREEN_BACK_MS = 3_000L
         private const val PAIRING_WINDOW_MS = 600_000L
+        private const val CLOCK_MS = 30_000L
+        private const val LOW_BATTERY = 15
+        private const val HOT_C = 43f
+        private const val HOT_REPEAT_MS = 60 * 60_000L
+        const val FOCUS_MIN = 25
+        const val BREAK_MIN = 5
 
         @Volatile var instance: GadgetService? = null
 
@@ -385,4 +564,32 @@ object Prefs {
     fun alwaysOn(ctx: Context) = p(ctx).getBoolean("always_on", true)
     fun setAlwaysOn(ctx: Context, on: Boolean) = p(ctx).edit().putBoolean("always_on", on).apply()
     fun setVoice(ctx: Context, on: Boolean) = p(ctx).edit().putBoolean("voice", on).apply()
+
+    /** Quiet hours: from..to (hours, may wrap midnight); from = -1 means off. */
+    fun quietFrom(ctx: Context) = p(ctx).getInt("quiet_from", 23)
+    fun quietTo(ctx: Context) = p(ctx).getInt("quiet_to", 7)
+    fun setQuiet(ctx: Context, from: Int, to: Int) = p(ctx).edit().putInt("quiet_from", from).putInt("quiet_to", to).apply()
+    /** Muse's charm.dnd: quiet until this time (ms). */
+    fun dndUntil(ctx: Context) = p(ctx).getLong("dnd_until", 0L)
+    fun setDndUntil(ctx: Context, at: Long) = p(ctx).edit().putLong("dnd_until", at).apply()
+
+    /** Inside the quiet hours (night): nothing is spoken aloud, the screen goes darker sooner. */
+    fun night(ctx: Context, hour: Int = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)): Boolean {
+        val from = quietFrom(ctx); val to = quietTo(ctx)
+        if (from < 0 || from == to) return false
+        return if (from < to) hour in from until to else hour >= from || hour < to
+    }
+
+    /** Nothing may be spoken now (night or do-not-disturb). */
+    fun quiet(ctx: Context) = night(ctx) || System.currentTimeMillis() < dndUntil(ctx)
+
+    /** The question sent with a quick photo; "" = the built-in "What's in the photo?". */
+    fun photoQuestion(ctx: Context) = p(ctx).getString("photo_question", "") ?: ""
+    fun setPhotoQuestion(ctx: Context, q: String) = p(ctx).edit().putString("photo_question", q.trim().take(200)).apply()
+
+    /** Morning briefing time in minutes after midnight, -1 = off. */
+    fun morningAt(ctx: Context) = p(ctx).getInt("morning_at", -1)
+    fun setMorningAt(ctx: Context, m: Int) = p(ctx).edit().putInt("morning_at", m).apply()
+    fun morningDone(ctx: Context) = p(ctx).getString("morning_done", "") ?: ""
+    fun setMorningDone(ctx: Context, day: String) = p(ctx).edit().putString("morning_done", day).apply()
 }

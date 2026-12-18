@@ -22,8 +22,11 @@ import kotlin.math.sin
  * The charm: an amber disc with two eyes. It breathes when idle, opens a ring
  * to the voice level while listening, glances up with orbiting dots while
  * thinking, and moves its mouth while speaking. Offline it greys out and
- * sleeps. The whole drawing drifts a few pixels over minutes against OLED
- * burn-in, and the frame rate drops when nothing moves.
+ * sleeps. When nothing happens it now and then looks around, blinks twice or
+ * hops; in the evening it gets sleepy and yawns, at night its eyes stay half
+ * shut. A passing [face] (Muse's charm.mood, the charger, a timer) changes the
+ * eyes and mouth for a while. The whole drawing drifts a few pixels over
+ * minutes against OLED burn-in, and the frame rate drops when nothing moves.
  */
 class CharmView(ctx: Context) : View(ctx) {
 
@@ -34,9 +37,19 @@ class CharmView(ctx: Context) : View(ctx) {
     var level = 0f
     /** 0..1: dims the charm after long idle (night). */
     var dim = 0f
+    /** A passing expression over the mood. */
+    var face: Expression = Expression.NONE
+        set(v) { if (field != v) { field = v; faceSince = now() }; invalidate() }
+    /** Share of a running timer still left (1..0), or -1 without a timer. */
+    var timerLeft = -1f
 
     private var moodSince = now()
+    private var faceSince = now()
     private var nextBlink = now() + 3.0
+    private var idleAct = IdleAct.NONE
+    private var idleActAt = 0.0
+    private var idleSide = 1f
+    private var nextIdleAct = now() + 8.0
     private val disc = Paint(Paint.ANTI_ALIAS_FLAG)
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = INK }
     private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
@@ -48,6 +61,8 @@ class CharmView(ctx: Context) : View(ctx) {
     private var avatarPath = ""
     private val photo = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val grey = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
+
+    private enum class IdleAct(val seconds: Double) { NONE(0.0), LOOK(1.6), DOUBLE_BLINK(0.6), HOP(0.7), YAWN(2.4) }
 
     /** Show the Muse's own avatar still from [path] ("" = the built-in charm). */
     fun setAvatar(path: String) {
@@ -62,19 +77,67 @@ class CharmView(ctx: Context) : View(ctx) {
 
     private fun now() = System.nanoTime() / 1e9
 
+    /** 0 by day, a bit in the evening, more at night (from the clock). */
+    private fun drowsiness(): Float {
+        val h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        return when (h) {
+            in 7..19 -> 0f
+            in 20..21 -> 0.25f
+            22 -> 0.45f
+            else -> 0.65f
+        }
+    }
+
+    /** 0..1..0 over an act's length. */
+    private fun envelope(t: Double): Float {
+        val k = ((t - idleActAt) / idleAct.seconds).toFloat().coerceIn(0f, 1f)
+        return sin(k * PI).toFloat()
+    }
+
+    /** Now and then, while idle, a small movement so the charm feels alive. */
+    private fun pickIdleAct(t: Double, drowsy: Float) {
+        if (idleAct != IdleAct.NONE && t - idleActAt > idleAct.seconds) idleAct = IdleAct.NONE
+        if (mood != Mood.IDLE || face != Expression.NONE) { idleAct = IdleAct.NONE; return }
+        if (idleAct != IdleAct.NONE || t < nextIdleAct) return
+        val r = Math.random()
+        idleAct = when {
+            drowsy > 0.2f && r < 0.35 -> IdleAct.YAWN
+            r < 0.55 -> IdleAct.LOOK
+            r < 0.8 -> IdleAct.DOUBLE_BLINK
+            else -> IdleAct.HOP
+        }
+        idleActAt = t
+        idleSide = if (Math.random() < 0.5) -1f else 1f
+        // Sleepier means calmer: longer pauses between movements.
+        nextIdleAct = t + (7.0 + Math.random() * 16.0) * (1.0 + drowsy * 1.5)
+    }
+
     override fun onDraw(canvas: Canvas) {
         val t = now()
         val w = width.toFloat()
         val h = height.toFloat()
         val r = min(w, h) * 0.34f
-        // Burn-in drift: a slow Lissajous of about ±6 px.
-        val cx = w / 2 + 6f * sin(t / 97.0).toFloat()
-        val cy = h / 2 + 6f * cos(t / 131.0).toFloat()
         val offline = mood == Mood.OFFLINE
+        val drowsy = if (face == Expression.NONE) drowsiness() else 0f
+        pickIdleAct(t, drowsy)
+        val act = idleAct
+        val actK = if (act == IdleAct.NONE) 0f else envelope(t)
+        val faceK = ((t - faceSince) / 0.35).toFloat().coerceIn(0f, 1f)   // eases a new face in
+
+        // Burn-in drift: a slow Lissajous of about ±6 px; a hop lifts it a little.
+        val hop = when {
+            act == IdleAct.HOP -> r * 0.09f * actK
+            face == Expression.CELEBRATE -> r * 0.07f * kotlin.math.abs(sin(t * 2 * PI * 1.6).toFloat())
+            face == Expression.HAPPY && t - faceSince < 0.8 -> r * 0.06f * sin((t - faceSince) / 0.8 * PI).toFloat()
+            else -> 0f
+        }
+        val cx = w / 2 + 6f * sin(t / 97.0).toFloat()
+        val cy = h / 2 + 6f * cos(t / 131.0).toFloat() - hop
         val alpha = ((1f - 0.6f * dim) * 255).toInt()
 
-        // Breathing and voice reaction.
-        val breathe = 1f + 0.018f * sin(t * 2 * PI / 4.2).toFloat()
+        // Breathing (slower when sleepy) and voice reaction.
+        val breathPeriod = 4.2 * (1.0 + drowsy) * (if (face == Expression.TIRED) 1.5 else 1.0)
+        val breathe = 1f + 0.018f * sin(t * 2 * PI / breathPeriod).toFloat()
         val scale = when (mood) {
             Mood.LISTENING -> 1f + 0.06f * level
             Mood.SPEAKING -> 1f + 0.012f * sin(t * 2 * PI * 3).toFloat()
@@ -99,6 +162,7 @@ class CharmView(ctx: Context) : View(ctx) {
             ring.alpha = ((1f - phase) * 200 * (1f - 0.6f * dim)).toInt()
             canvas.drawCircle(cx, cy, rr * (1.08f + reach * phase), ring)
         }
+        drawTimer(canvas, cx, cy, r, alpha)
 
         val still = avatar
         if (still != null) {
@@ -110,10 +174,13 @@ class CharmView(ctx: Context) : View(ctx) {
             oval.set(cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2)
             photo.alpha = if (offline) alpha / 2 else alpha
             photo.colorFilter = if (offline) grey else null
+            canvas.save()
+            if (act == IdleAct.LOOK) canvas.rotate(4f * idleSide * actK, cx, cy + bh / 2)
             canvas.drawBitmap(still, null, oval, photo)
+            canvas.restore()
             drawThinking(canvas, t, cx, cy, rr, alpha)
-            val busyStill = mood == Mood.LISTENING || mood == Mood.THINKING || mood == Mood.SPEAKING || mood == Mood.PAIRING
-            postInvalidateDelayed(if (busyStill) 33L else if (offline) 500L else 66L)
+            drawSparkles(canvas, t, cx, cy, rr, alpha)
+            schedule(offline, act)
             return
         }
 
@@ -125,42 +192,132 @@ class CharmView(ctx: Context) : View(ctx) {
         // Eyes.
         ink.alpha = alpha
         val lookUp = if (mood == Mood.THINKING) -rr * 0.10f else 0f
-        val lookSide = if (mood == Mood.THINKING) rr * 0.06f * sin(t * 1.3).toFloat() else 0f
+        var lookSide = if (mood == Mood.THINKING) rr * 0.06f * sin(t * 1.3).toFloat() else 0f
+        if (act == IdleAct.LOOK) lookSide = rr * 0.10f * idleSide * actK
         val eyeX = rr * 0.30f
         val eyeY = -rr * 0.08f + lookUp
-        val eyeW = rr * 0.13f
+        var eyeW = rr * 0.13f
         var eyeH = rr * (if (mood == Mood.LISTENING) 0.26f else 0.21f)
+        // Sleepy: heavier lids in the evening and at night.
+        eyeH *= 1f - 0.55f * drowsy
+        when (face) {
+            Expression.SURPRISED -> { eyeW *= 1f + 0.35f * faceK; eyeH *= 1f + 0.35f * faceK }
+            Expression.SLEEPY, Expression.TIRED -> eyeH *= 1f - 0.6f * faceK
+            Expression.SAD -> eyeH *= 0.85f
+            else -> {}
+        }
         if (t > nextBlink) {
             val k = ((t - nextBlink) / 0.16).toFloat()
             if (k >= 1f) nextBlink = t + 2.5 + Math.random() * 4.5
             else eyeH *= max(0.08f, kotlin.math.abs(1f - 2f * k))
         }
+        if (act == IdleAct.DOUBLE_BLINK) {
+            val k = ((t - idleActAt) / act.seconds).toFloat()
+            val pulse = kotlin.math.abs(sin(k * 2 * PI).toFloat())
+            eyeH *= max(0.08f, 1f - pulse)
+        }
+        if (act == IdleAct.YAWN) eyeH *= 1f - 0.85f * actK
         if (offline) eyeH = rr * 0.035f   // asleep: closed lids
+        val smiling = !offline && (face == Expression.HAPPY || face == Expression.CELEBRATE || face == Expression.LOVE)
         for (sx in floatArrayOf(-1f, 1f)) {
-            oval.set(sx * eyeX - eyeW / 2 + lookSide, eyeY - eyeH / 2, sx * eyeX + eyeW / 2 + lookSide, eyeY + eyeH / 2)
-            canvas.drawRoundRect(oval, eyeW / 2, eyeW / 2, ink)
+            val ex = sx * eyeX + lookSide
+            if (smiling) {
+                // Happy eyes: little upturned arcs (^ ^), pink for love.
+                ring.color = if (face == Expression.LOVE) LOVE_PINK else INK
+                ring.alpha = alpha; ring.strokeWidth = rr * 0.05f; ring.strokeCap = Paint.Cap.ROUND
+                oval.set(ex - eyeW, eyeY - eyeW * 0.6f, ex + eyeW, eyeY + eyeW * 1.4f)
+                canvas.drawArc(oval, 200f, 140f, false, ring)
+            } else {
+                oval.set(ex - eyeW / 2, eyeY - eyeH / 2, ex + eyeW / 2, eyeY + eyeH / 2)
+                canvas.drawRoundRect(oval, eyeW / 2, eyeW / 2, ink)
+            }
         }
 
-        // Mouth while speaking; a small smile otherwise.
-        if (mood == Mood.SPEAKING) {
-            val open = 0.35f + 0.65f * kotlin.math.abs(sin(t * 2 * PI * 2.7).toFloat())
-            val mw = rr * 0.22f
-            val mh = rr * 0.16f * open
-            oval.set(-mw / 2, rr * 0.30f - mh / 2, mw / 2, rr * 0.30f + mh / 2)
-            canvas.drawOval(oval, ink)
-        } else if (!offline) {
-            ring.color = INK; ring.alpha = alpha; ring.strokeWidth = rr * 0.045f
-            ring.strokeCap = Paint.Cap.ROUND
-            oval.set(-rr * 0.14f, rr * 0.16f, rr * 0.14f, rr * 0.36f)
-            canvas.drawArc(oval, 20f, 140f, false, ring)
+        // Mouth: moving while speaking, an O when yawning or surprised, a frown when sad,
+        // a big smile when happy, a small smile otherwise.
+        ring.color = INK; ring.alpha = alpha; ring.strokeCap = Paint.Cap.ROUND
+        when {
+            mood == Mood.SPEAKING -> {
+                val open = 0.35f + 0.65f * kotlin.math.abs(sin(t * 2 * PI * 2.7).toFloat())
+                val mw = rr * 0.22f
+                val mh = rr * 0.16f * open
+                oval.set(-mw / 2, rr * 0.30f - mh / 2, mw / 2, rr * 0.30f + mh / 2)
+                canvas.drawOval(oval, ink)
+            }
+            offline -> {}
+            act == IdleAct.YAWN || face == Expression.SURPRISED -> {
+                val k = if (act == IdleAct.YAWN) actK else faceK
+                val mw = rr * (0.14f + 0.08f * k)
+                val mh = rr * (0.06f + 0.20f * k)
+                oval.set(-mw / 2, rr * 0.30f - mh / 2, mw / 2, rr * 0.30f + mh / 2)
+                canvas.drawOval(oval, ink)
+            }
+            face == Expression.SAD || face == Expression.TIRED -> {
+                ring.strokeWidth = rr * 0.045f
+                oval.set(-rr * 0.13f, rr * 0.30f, rr * 0.13f, rr * 0.48f)
+                canvas.drawArc(oval, 200f, 140f, false, ring)
+            }
+            smiling -> {
+                ring.strokeWidth = rr * 0.055f
+                oval.set(-rr * 0.20f, rr * 0.08f, rr * 0.20f, rr * 0.40f)
+                canvas.drawArc(oval, 15f, 150f, false, ring)
+            }
+            else -> {
+                ring.strokeWidth = rr * 0.045f
+                oval.set(-rr * 0.14f, rr * 0.16f, rr * 0.14f, rr * 0.36f)
+                canvas.drawArc(oval, 20f, 140f, false, ring)
+            }
         }
         canvas.restore()
 
         drawThinking(canvas, t, cx, cy, rr, alpha)
+        drawSparkles(canvas, t, cx, cy, rr, alpha)
+        if (face == Expression.SLEEPY || (face == Expression.NONE && drowsy > 0.6f && mood == Mood.IDLE)) drawZzz(canvas, t, cx, cy, rr, alpha)
+        schedule(offline, act)
+    }
 
-        // Frame pacing: smooth while something moves, slow while idle.
-        val busy = mood == Mood.LISTENING || mood == Mood.THINKING || mood == Mood.SPEAKING || mood == Mood.PAIRING
+    /** Frame pacing: smooth while something moves, slow while idle. */
+    private fun schedule(offline: Boolean, act: IdleAct) {
+        val busy = mood == Mood.LISTENING || mood == Mood.THINKING || mood == Mood.SPEAKING || mood == Mood.PAIRING ||
+            act != IdleAct.NONE || face != Expression.NONE || timerLeft >= 0f
         postInvalidateDelayed(if (busy) 33L else if (offline) 500L else 66L)
+    }
+
+    /** A running timer: a thin arc around the charm that shrinks as time runs out. */
+    private fun drawTimer(canvas: Canvas, cx: Float, cy: Float, r: Float, alpha: Int) {
+        if (timerLeft < 0f) return
+        val rad = r * 1.22f
+        ring.strokeCap = Paint.Cap.ROUND
+        ring.strokeWidth = r * 0.035f
+        ring.color = 0xFF3A322B.toInt(); ring.alpha = alpha
+        canvas.drawCircle(cx, cy, rad, ring)
+        ring.color = AMBER_LIGHT; ring.alpha = alpha
+        oval.set(cx - rad, cy - rad, cx + rad, cy + rad)
+        canvas.drawArc(oval, -90f, 360f * timerLeft.coerceIn(0f, 1f), false, ring)
+    }
+
+    /** Celebrating: a few sparks rising around the charm. */
+    private fun drawSparkles(canvas: Canvas, t: Double, cx: Float, cy: Float, rr: Float, alpha: Int) {
+        if (face != Expression.CELEBRATE && face != Expression.LOVE) return
+        for (i in 0 until 6) {
+            val k = ((t * 0.6 + i / 6.0) % 1.0).toFloat()
+            val a = i * PI / 3 + 0.4
+            dot.color = if (face == Expression.LOVE) LOVE_PINK else AMBER_LIGHT
+            dot.alpha = ((1f - k) * alpha).toInt()
+            canvas.drawCircle(cx + (rr * (1.05f + 0.35f * k) * cos(a)).toFloat(),
+                cy + (rr * (1.05f + 0.35f * k) * sin(a)).toFloat() - rr * 0.3f * k, rr * 0.045f * (1f - k * 0.5f), dot)
+        }
+    }
+
+    /** Sleepy: small z's drifting up beside the charm. */
+    private fun drawZzz(canvas: Canvas, t: Double, cx: Float, cy: Float, rr: Float, alpha: Int) {
+        dot.color = 0xFF9C948C.toInt()
+        dot.textSize = rr * 0.22f
+        for (i in 0 until 2) {
+            val k = ((t * 0.25 + i * 0.5) % 1.0).toFloat()
+            dot.alpha = (sin(k * PI).toFloat() * alpha * 0.8f).toInt()
+            canvas.drawText("z", cx + rr * (0.85f + 0.25f * k), cy - rr * (0.7f + 0.5f * k), dot)
+        }
     }
 
     /** Thinking: three dots orbiting above. */
@@ -181,6 +338,7 @@ class CharmView(ctx: Context) : View(ctx) {
         private val AMBER_DEEP = Color.rgb(0xE8, 0x6A, 0x1F)
         private val INK = Color.rgb(0x2A, 0x16, 0x08)
         private val PAIR_BLUE = Color.rgb(0x7F, 0xB8, 0xFF)
+        private val LOVE_PINK = Color.rgb(0xE0, 0x3E, 0x6A)
     }
 }
 

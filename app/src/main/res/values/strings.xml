@@ -52,4 +52,31 @@
     <string name="type_hint">Type a question…</string>
     <string name="locked">🔒 Locked · tap to unlock</string>
     <string name="lock_admin">Locks the phone after a few idle minutes, since the charm keeps the screen on.</string>
+    <string name="battery_low">Battery at %1$d %%. Could you plug me in?</string>
+    <string name="battery_hot">I\'m getting hot on the charger (%1$d °C). Maybe take the case off or move me somewhere cooler.</string>
+    <string name="not_charging">I\'m plugged in but not charging. Check the cable or the charger.</string>
+    <string name="timer_done">Time\'s up!</string>
+    <string name="timer_done_label">Time\'s up: %1$s</string>
+    <string name="focus_label">Focus</string>
+    <string name="break_label">Break</string>
+    <string name="focus_start">Focus timer: %1$d min</string>
+    <string name="focus_done">Nice work! Take a %1$d minute break.</string>
+    <string name="break_done">Break\'s over. Ready for another round?</string>
+    <string name="morning_prompt">Morning briefing for my Flip: say good morning, then in two to four short spoken sentences tell me today\'s weather where I am, my first calendar event today if you can see my calendar, and one thing worth remembering today. Plain text, no lists.</string>
+    <string name="quiet_off">Quiet hours: off</string>
+    <string name="quiet_on">Quiet hours: %1$d–%2$d</string>
+    <string name="morning_off">Morning briefing: off</string>
+    <string name="morning_on">Morning briefing: %1$d:%2$02d</string>
+    <string name="photo_question_hint">Photo question (empty = “What\'s in the photo?”)</string>
+    <string name="photo_question_save">Save photo question</string>
+    <string name="saved">Saved ✓</string>
+    <string name="test_message">Test message</string>
+    <string name="test_message_text">Hello! The screen works.</string>
+    <string name="diag_online">online</string>
+    <string name="diag_offline">offline</string>
+    <string name="diag_no_network">no network</string>
+    <string name="diag_mobile">mobile data</string>
+    <string name="diag_line">v%1$s · %2$s · 🔋 %3$s · %4$s °C · %5$s</string>
+    <string name="recent">Recent messages</string>
+    <string name="recent_empty">Nothing yet</string>
 </resources>

@@ -30,6 +30,21 @@ English, or in Czech on a Czech phone.
   the camera, the menu and reply text are off and nothing is read aloud. A tap
   brings up the PIN/fingerprint prompt. Since the charm keeps the screen on, it
   locks the phone itself on the power key and after 3 idle minutes.
+- **Alive when nothing happens:** the built-in charm looks around, blinks, hops,
+  gets sleepy in the evening and yawns. It's happy when you plug it in and
+  tired on a low battery.
+- **Quiet at night:** during quiet hours (23–7 by default, ⚙) nothing is spoken
+  aloud and the screen goes almost black after a minute. Face down, it goes
+  black and silent at once; picking it up wakes a dimmed screen.
+- **Volume-down key:** hold to talk, a short press stops the reply.
+- **Timers:** Muse can start one (`charm.timer`), or start a 25-minute focus
+  timer with a break in ⚙. Hold the digits to cancel.
+- **Morning briefing** at a time you pick in ⚙: Muse says good morning with the
+  weather and your day.
+- **Recent messages:** swipe up on the avatar to read the last five again.
+- **Diagnostics** in ⚙: version, connection, battery and its temperature,
+  network, a test message. The charm also warns when it overheats on the
+  charger or the charger doesn't charge.
 - **Cover screen widget** as a fallback when Samsung's cover home takes over.
 - **Commands for Muse:** Muse sees a "Flip Charm" device and can, on its own:
 
@@ -38,6 +53,10 @@ English, or in Czech on a Czech phone.
 | `charm.show` | shows a short message (and emoji) on the screen |
 | `charm.say` | says a sentence aloud and shows it |
 | `charm.battery` | reads battery level and charging state |
+| `charm.mood` | shows a face for a few seconds (happy, celebrate, love, surprised, sad, sleepy) |
+| `charm.timer` | starts a countdown on the screen that rings when it ends |
+| `charm.brightness` | sets the screen brightness |
+| `charm.dnd` | keeps the phone silent for some minutes |
 
 Muse gets **no** access to a shell or to the phone's files.
 
@@ -72,7 +91,8 @@ Build the app (below) and run:
 The script installs the app, grants its permissions (microphone, camera,
 Bluetooth, background starts), exempts it from battery optimization and starts it
 on the cover screen. Enter the token in the app through **⚙ → Save token**, for example from the clipboard, or pass it to the script:
-`./install.sh mgst_…`.
+`./install.sh mgst_…`. With `AS_HOME=1 ./install.sh` the charm also becomes
+the phone's home app, so the Home button brings it back.
 
 ## Pairing
 
@@ -92,7 +112,9 @@ You can reopen pairing with **⚙ → Pair with Muse**.
 | hold | record a question, let go to send |
 | tap | repeat or stop the reply |
 | double-tap | camera (inside: tap = "What is it?", hold = your own question, double-tap = back) |
-| ⚙ | pairing, token, voice, avatar, always-on screen |
+| swipe up | recent messages |
+| volume down | hold = talk, press = stop the reply |
+| ⚙ | pairing, token, voice, avatar, always-on screen, quiet hours, morning briefing, focus timer, photo question, diagnostics |
 
 Add the widget in Settings → Cover screen → Widgets → Muse Charm.
 

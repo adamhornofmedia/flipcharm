@@ -8,7 +8,8 @@ module only adapts it to a phone:
 * state lives in the app's private files dir (``MUSEGADGET_STATE_DIR``);
 * TLS trusts Android's system roots (minus the ones the SDK refuses);
 * BLE goes through a Kotlin GATT server (``host.ble_*``);
-* Muse gets phone-safe commands only (show text, speak, battery), never a shell.
+* Muse gets phone-safe commands only (show text, speak, battery, a face, a timer,
+  brightness, quiet), never a shell.
 
 Kotlin calls the module-level functions below. Blocking calls (ask_*) must be
 made off the Android main thread.
@@ -46,6 +47,16 @@ Commands you can use any time, without being asked first:
 - `charm.show` puts a short message (and optional emoji) on the cover screen.
 - `charm.say` speaks a short sentence aloud and shows it.
 - `charm.battery` reports the phone's battery level and charging state.
+- `charm.mood` shows a face for a few seconds: happy, celebrate, love,
+  surprised, sad or sleepy. Use it now and then to react (a task done, good
+  news), not on every reply.
+- `charm.timer` starts a countdown on the screen ("10 minutes for the tea");
+  seconds 0 cancels it. It rings and speaks when it ends.
+- `charm.brightness` sets the screen brightness (percent, -1 = the phone's own).
+- `charm.dnd` keeps the phone silent (text only) for some minutes.
+
+At night (quiet hours, by default 23:00-07:00) nothing is spoken aloud; the
+text still shows on the screen.
 
 The phone's main (inner) display is broken; do not suggest unfolding it.
 """
@@ -146,6 +157,18 @@ def _current_token():
 
 # -- The gadget ----------------------------------------------------------------
 
+MOODS = ("happy", "celebrate", "love", "surprised", "sad", "sleepy")
+
+
+def _int(value, default: int) -> int:
+    if isinstance(value, bool):
+        return default
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
 class PhoneExecutor:
     """Commands Muse may run on the phone. Deliberately no shell and no files."""
 
@@ -168,6 +191,32 @@ class PhoneExecutor:
             "optional": {},
             "timeout_ms": 5000,
         },
+        "charm.mood": {
+            "description": "Show a face on the cover screen for a few seconds.",
+            "required": {"mood": {"type": "string", "enum": list(MOODS),
+                                  "description": "The face to show."}},
+            "optional": {"seconds": {"type": "integer", "description": "1 to 60, default 6."}},
+            "timeout_ms": 5000,
+        },
+        "charm.timer": {
+            "description": "Start a visible countdown on the cover screen that rings and speaks when it ends. "
+                           "A new timer replaces the running one; seconds 0 cancels it.",
+            "required": {"seconds": {"type": "integer", "description": "0 to 21600."}},
+            "optional": {"label": {"type": "string", "description": "What it is for, at most 40 characters (\"tea\")."}},
+            "timeout_ms": 5000,
+        },
+        "charm.brightness": {
+            "description": "Set the cover screen's brightness.",
+            "required": {"percent": {"type": "integer", "description": "1 to 100, or -1 for the phone's own brightness."}},
+            "optional": {},
+            "timeout_ms": 5000,
+        },
+        "charm.dnd": {
+            "description": "Do not disturb: speak nothing aloud for a while (text still shows). 0 ends it.",
+            "required": {"minutes": {"type": "integer", "description": "0 to 720."}},
+            "optional": {},
+            "timeout_ms": 5000,
+        },
     }
 
     def specs(self, **_kw) -> dict:
@@ -186,6 +235,30 @@ class PhoneExecutor:
                 return {"ok": True, "payload": {"shown": True}}
             if command == "charm.battery":
                 return {"ok": True, "payload": json.loads(_host.battery())}
+            if command == "charm.mood":
+                mood = str(params.get("mood", "")).strip().lower()
+                if mood not in MOODS:
+                    return {"ok": False, "error": f"mood must be one of {', '.join(MOODS)}"}
+                why = str(_host.mood(mood, _int(params.get("seconds"), 6)))
+                return {"ok": not why, "error": why} if why else {"ok": True, "payload": {"mood": mood}}
+            if command == "charm.timer":
+                seconds = _int(params.get("seconds"), -1)
+                if not 0 <= seconds <= 21600:
+                    return {"ok": False, "error": "seconds must be 0 to 21600"}
+                ends = int(_host.timer(seconds, str(params.get("label", ""))[:40]))
+                return {"ok": True, "payload": {"running": ends > 0, "ends_at_ms": ends}}
+            if command == "charm.brightness":
+                percent = _int(params.get("percent"), 0)
+                if percent == 0 or percent > 100:
+                    return {"ok": False, "error": "percent must be 1 to 100, or -1"}
+                _host.brightness(percent)
+                return {"ok": True, "payload": {"percent": percent}}
+            if command == "charm.dnd":
+                minutes = _int(params.get("minutes"), -1)
+                if not 0 <= minutes <= 720:
+                    return {"ok": False, "error": "minutes must be 0 to 720"}
+                until = int(_host.dnd(minutes))
+                return {"ok": True, "payload": {"quiet_until_ms": until}}
         except Exception as exc:  # report, never crash the session
             log.exception("%s failed", command)
             return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
@@ -670,7 +743,7 @@ PHOTO_PROMPT = {
 DEFAULT_PHOTO_QUESTION = {"en": "What's in the photo?", "cs": "Co je na fotce?"}
 
 
-def ask_image(jpeg: bytes, wav=None, muse_voice: bool = False, lang: str = "en") -> str:
+def ask_image(jpeg: bytes, wav=None, muse_voice: bool = False, lang: str = "en", question: str = "") -> str:
     """Send a photo, with the question as a voice note (``wav``) or, without one, a default question.
 
     One chat request with both items, so Muse answers the spoken question about the picture.
@@ -684,7 +757,8 @@ def ask_image(jpeg: bytes, wav=None, muse_voice: bool = False, lang: str = "en")
     prompt = PHOTO_PROMPT[lang]
     if lang == "en":
         prompt += " Reply in the language of the question." if voice else ""
-    text = prompt if voice else f"{prompt} {DEFAULT_PHOTO_QUESTION[lang]}"
+    question = (question or "").strip()[:200] or DEFAULT_PHOTO_QUESTION[lang]
+    text = prompt if voice else f"{prompt} {question}"
 
     def send(session, sid):
         items = [{"type": "text", "text": text},

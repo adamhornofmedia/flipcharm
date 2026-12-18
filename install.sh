@@ -4,6 +4,7 @@
 #   ./install.sh                  # instalace + spuštění
 #   ./install.sh mgst_…           # totéž, uloží token SDK a rovnou otevře párování
 #   COVER_DISPLAY=0 ./install.sh  # když se UI neobjeví na vnějším displeji, zkus jiné číslo displeje
+#   AS_HOME=1 ./install.sh        # nastaví Muse Charm jako launcher (domovskou aplikaci) telefonu
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -28,6 +29,11 @@ adb shell cmd deviceidle whitelist +$PKG >/dev/null
 # itself after a few idle minutes (only when a PIN, pattern or fingerprint is set).
 adb shell dpm set-active-admin ai.musecharm.flip/.LockAdmin >/dev/null 2>&1 || true
 adb shell cmd appops set $PKG RUN_ANY_IN_BACKGROUND allow || true
+
+# Volitelně jako launcher: tlačítko Domů a gesto zpět vrátí talisman, nic jiného displej nezabere.
+if [ "${AS_HOME:-0}" = "1" ]; then
+  adb shell cmd package set-home-activity $PKG/.CoverActivity >/dev/null && echo "Nastaveno jako launcher."
+fi
 
 # Vnější displej: Samsung ho hlásí jako druhý vestavěný displej (obvykle 1).
 DISPLAY_ID="${COVER_DISPLAY:-}"

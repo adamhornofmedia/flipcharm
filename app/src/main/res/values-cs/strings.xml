@@ -52,4 +52,31 @@
     <string name="type_hint">Napiš otázku…</string>
     <string name="locked">🔒 Zamčeno · ťukni a odemkni</string>
     <string name="lock_admin">Zamkne telefon po pár minutách nečinnosti, protože talisman drží displej zapnutý.</string>
+    <string name="battery_low">Baterka je na %1$d %%. Dáš mě na nabíječku?</string>
+    <string name="battery_hot">Na nabíječce se mi dělá horko (%1$d °C). Možná sundej kryt nebo mě dej někam do chladu.</string>
+    <string name="not_charging">Jsem na nabíječce, ale nenabíjím se. Zkontroluj kabel nebo nabíječku.</string>
+    <string name="timer_done">Čas vypršel!</string>
+    <string name="timer_done_label">Čas vypršel: %1$s</string>
+    <string name="focus_label">Soustředění</string>
+    <string name="break_label">Pauza</string>
+    <string name="focus_start">Časovač soustředění: %1$d min</string>
+    <string name="focus_done">Dobrá práce! Dej si %1$d minut pauzu.</string>
+    <string name="break_done">Pauza skončila. Jdeme na další kolo?</string>
+    <string name="morning_prompt">Ranní přehled pro můj Flip: popřej dobré ráno a dvěma až čtyřmi krátkými mluvenými větami řekni dnešní počasí tam, kde jsem, moji první dnešní událost v kalendáři, pokud do něj vidíš, a jednu věc, kterou si dnes stojí za to pamatovat. Česky, prostý text, žádné seznamy.</string>
+    <string name="quiet_off">Tiché hodiny: vypnuté</string>
+    <string name="quiet_on">Tiché hodiny: %1$d–%2$d</string>
+    <string name="morning_off">Ranní přehled: vypnutý</string>
+    <string name="morning_on">Ranní přehled: %1$d:%2$02d</string>
+    <string name="photo_question_hint">Otázka k fotce (prázdné = „Co je na fotce?“)</string>
+    <string name="photo_question_save">Uložit otázku k fotce</string>
+    <string name="saved">Uloženo ✓</string>
+    <string name="test_message">Testovací zpráva</string>
+    <string name="test_message_text">Ahoj! Displej funguje.</string>
+    <string name="diag_online">online</string>
+    <string name="diag_offline">offline</string>
+    <string name="diag_no_network">bez sítě</string>
+    <string name="diag_mobile">mobilní data</string>
+    <string name="diag_line">v%1$s · %2$s · 🔋 %3$s · %4$s °C · %5$s</string>
+    <string name="recent">Poslední zprávy</string>
+    <string name="recent_empty">Zatím nic</string>
 </resources>

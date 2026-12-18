@@ -34,6 +34,10 @@ class ClipPlayer(ctx: Context) : GLSurfaceView(ctx), GLSurfaceView.Renderer {
     private var program = 0
     private var texId = 0
 
+    /** 1 = full brightness; lower when the screen is dimmed (idle, night). */
+    @Volatile var dim = 1f
+        set(v) { if (field != v) { field = v; requestRender() } }
+
     var clips: Map<String, String> = emptyMap()
         set(value) { field = value; show(want) }
 
@@ -136,6 +140,7 @@ class ClipPlayer(ctx: Context) : GLSurfaceView(ctx), GLSurfaceView.Renderer {
         GLES20.glVertexAttribPointer(pos, 2, GLES20.GL_FLOAT, false, 0, QUAD)
         GLES20.glUniform2f(GLES20.glGetUniformLocation(program, "uScale"), sx, sy)
         GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uFade"), 0.10f)
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uDim"), dim)
         GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(program, "uTex"), 1, false, texMatrix, 0)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, texId)
@@ -176,6 +181,7 @@ class ClipPlayer(ctx: Context) : GLSurfaceView(ctx), GLSurfaceView.Renderer {
             precision mediump float;
             uniform samplerExternalOES sTex;
             uniform float uFade;
+            uniform float uDim;
             varying vec2 vUv;
             varying vec2 vPos;
             void main() {
@@ -186,7 +192,7 @@ class ClipPlayer(ctx: Context) : GLSurfaceView(ctx), GLSurfaceView.Renderer {
                 float lo = min(c.r, min(c.g, c.b));
                 float hi = max(c.r, max(c.g, c.b));
                 float white = smoothstep(0.86, 0.95, lo) * (1.0 - smoothstep(0.04, 0.10, hi - lo));
-                gl_FragColor = vec4(c * (1.0 - white) * edge, 1.0);
+                gl_FragColor = vec4(c * (1.0 - white) * edge * uDim, 1.0);
             }"""
     }
 }
